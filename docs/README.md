@@ -15,6 +15,10 @@ Copied on 12 October 2026 from the RouteWise development package. The copies are
 - [Security review before publication](SECURITY-REVIEW.md) (19 Oct 2026) and the [security policy](../SECURITY.md). The repository is public; the app is not deployed or production-ready
 - [Security follow-up: dependency-audit failures, 22 Oct 2026](security-followup/2026-10-22-dependency-audit.md): the findings, the exact `vite` and `certifi` updates, validation and the original failed CI logs (kept as historical evidence).
 
+## Phase 5 (only substep 5A-1, the offline app shell, is integrated)
+
+- [Step 5A-1 report](phase5/STEP-5A1-REPORT.md): the offline app shell: a service worker that caches only the public shell (HTML, hashed JS/CSS, manifest, icons), opens the app and deep links without a connection, and shows "Connect to load your deliveries" when the server cannot be reached (not a sign-out). **Deliveries are not available offline** (5A-2). Verified in Chromium against the built app served by FastAPI with a really stopped server; **not** checked on a phone. Implemented and awaiting review; nothing deployed
+
 ## Phase 4 (accepted 28 Oct 2026 for local development)
 
 - [Owner acceptance record](phase4/OWNER-ACCEPTANCE-2026-10-28.md): accepted for local development, **not** production readiness; owner-reported phone results are kept separate from the automated (mocked-geolocation) tests; limitations, provisional decisions and the unreproduced backend failure stay open
