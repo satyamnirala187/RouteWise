@@ -1,9 +1,10 @@
-// PROTOTYPE ONLY. Live: exceptions first, then per-rider progress. The real backend has no live view or auto-refresh yet.
+// PROTOTYPE ONLY. Live answers one question: is anything stuck? Exceptions first, one progress line, then one line per rider.
+// The real backend has no live view, last-heard time or auto-refresh yet; they are simulated here.
 import { useEffect, useState } from "react";
-import { card, secondaryButton } from "../components/ui";
+import { secondaryButton } from "../components/ui";
 import type { Ctx } from "./ctx";
 import { liveSummary } from "./model";
-import { Bar, Chip, clock, ProtoNote } from "./parts";
+import { Bar, clock, More, ProtoNote } from "./parts";
 
 export const AUTO_REFRESH_MS = 30_000;
 
@@ -18,86 +19,58 @@ export default function Live({ s, update, go }: Ctx) {
 
   if (!issued) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-8">
         <h1 className="text-xl font-semibold">Live</h1>
-        <section className={`${card} space-y-2`}>
-          <p role="status" className="font-semibold">Live progress starts once a plan is issued to riders.</p>
-          <p className="text-sm text-slate-700">Nothing is out for delivery yet, so there is nothing to watch.</p>
-          <button type="button" className={secondaryButton} onClick={() => go("plan")}>Open plan</button>
-        </section>
+        <p role="status" className="text-2xl font-semibold leading-snug">Nothing is out for delivery yet.</p>
+        <p className="text-slate-600">Live progress starts once a plan is issued. <button type="button" className="min-h-11 font-semibold text-brand-700 underline" onClick={() => go("plan")}>Open plan</button></p>
       </div>
     );
   }
   const live = liveSummary(s);
-  const done = live.total ? Math.round((live.completed / live.total) * 100) : 0;
-  const tiles = [
-    { label: "Pending", value: live.pending, cls: "" }, { label: "Postponed", value: live.postponed, cls: "" },
-    { label: "Completed", value: live.completed, cls: "" }, { label: "Exceptions", value: live.exceptions.length, cls: live.exceptions.length ? "text-red-800" : "" },
-  ];
+  const n = live.exceptions.length;
+  const done = s.orders.filter((o) => o.status === "Completed");
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-xl font-semibold">Live</h1>
-        <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5" checked={auto} onChange={(e) => setAuto(e.target.checked)} />Auto-refresh</label>
-        <button type="button" className={secondaryButton} onClick={() => { update((x) => ({ ...x, lastUpdated: Date.now(), stale: false }), "Refreshed."); }}>Refresh now</button>
-      </div>
+    <div className="space-y-8">
+      <h1 className="text-xl font-semibold">Live</h1>
+      <p role="status" className="text-2xl font-semibold leading-snug">{n ? `${n} thing${n > 1 ? "s" : ""} need${n > 1 ? "" : "s"} a look.` : "Nothing is stuck."}</p>
+
       {s.stale ? (
-        <div role="alert" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950 ring-1 ring-amber-300">
-          <p className="font-semibold">Showing progress from {clock(s.lastUpdated)}. The server cannot be reached.</p>
-          <p>These numbers may be out of date. Riders' updates are not lost; they appear after the connection returns.</p>
-          <button type="button" className="mt-2 min-h-11 rounded-md bg-white px-3 font-semibold ring-1 ring-amber-600" onClick={() => update((x) => ({ ...x, stale: false, lastUpdated: Date.now() }), "Connection back. Showing current progress.")}>Try again</button>
+        <div role="alert" className="text-amber-950">
+          <p className="font-medium">Showing progress from {clock(s.lastUpdated)}. The server cannot be reached, so these numbers may be out of date.</p>
+          <button type="button" className={`${secondaryButton} mt-2`} onClick={() => update((x) => ({ ...x, stale: false, lastUpdated: Date.now() }), "Connection back. Showing current progress.")}>Try again</button>
         </div>
       ) : (
-        <p role="status" className="text-sm text-slate-700" data-testid="live-updated">
-          Updated {clock(s.lastUpdated)} · {auto ? `auto-refresh every ${AUTO_REFRESH_MS / 1000} s (simulated)` : "auto-refresh is off"}
+        <p className="flex flex-wrap items-center gap-x-3 text-sm text-slate-500" data-testid="live-updated">
+          <span role="status">Updated {clock(s.lastUpdated)} · {auto ? `refreshes every ${AUTO_REFRESH_MS / 1000} s (simulated)` : "auto-refresh off"}</span>
+          <button type="button" className="min-h-11 font-medium text-slate-700 underline" onClick={() => update((x) => ({ ...x, lastUpdated: Date.now() }), "Refreshed.")}>Refresh now</button>
+          <button type="button" className="min-h-11 font-medium text-slate-700 underline" aria-pressed={auto} onClick={() => setAuto((a) => !a)}>{auto ? "Turn auto-refresh off" : "Turn auto-refresh on"}</button>
         </p>
       )}
-      <label className="flex min-h-11 w-fit items-center gap-2 text-sm text-slate-700">
-        <input type="checkbox" className="size-5" checked={s.stale} onChange={(e) => update((x) => ({ ...x, stale: e.target.checked }))} />
-        Simulate server unreachable <Chip>prototype control</Chip>
-      </label>
 
-      <section className={card} aria-labelledby="exc-title">
-        <h2 id="exc-title" className="mb-2 text-lg font-semibold">Exceptions <span className="font-normal text-slate-600">({live.exceptions.length})</span></h2>
-        {live.exceptions.length === 0 ? <p className="text-sm text-slate-700">No exceptions. Nothing is postponed and every rider is reporting.</p> : (
-          <ul className="space-y-2" data-testid="exceptions">
-            {live.exceptions.map((e) => (
-              <li key={e.id} className={`flex gap-2 rounded-lg px-3 py-2 text-sm ring-1 ${e.tone === "bad" ? "bg-red-50 text-red-950 ring-red-200" : "bg-amber-50 text-amber-950 ring-amber-200"}`}>
-                <Chip tone={e.tone}>{e.tone === "bad" ? "No contact" : "Postponed"}</Chip><span>{e.text}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className={card} aria-labelledby="prog-title">
-        <h2 id="prog-title" className="mb-2 text-lg font-semibold">Progress</h2>
-        <div className="mb-3 space-y-1">
-          <p className="text-sm"><b>{live.completed}</b> of {live.total} delivered ({done}%)</p>
-          <Bar value={live.completed} max={live.total} label="Overall delivered" tone="bg-emerald-600" />
-        </div>
-        <ul className="grid grid-cols-2 gap-3 md:grid-cols-4" aria-label="Status counts">
-          {tiles.map((t) => <li key={t.label} className="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200"><p className="text-xs text-slate-600">{t.label}</p><p className={`text-xl font-semibold ${t.cls}`}>{t.value}</p></li>)}
+      {n > 0 && (
+        <ul aria-label="Exceptions" className="divide-y divide-slate-200 border-y border-slate-200" data-testid="exceptions">
+          {live.exceptions.map((e) => <li key={e.id} className={`py-3 text-base ${e.tone === "bad" ? "font-medium text-red-800" : "text-amber-950"}`}>{e.text}</li>)}
         </ul>
+      )}
+
+      <section aria-label="Progress" className="space-y-2">
+        <p className="text-base"><b>{live.completed}</b> of {live.total} delivered · {live.pending} pending · {live.postponed} postponed</p>
+        <Bar value={live.completed} max={live.total} label="Overall delivered" />
       </section>
 
-      <section className={card} aria-labelledby="riders-title">
-        <h2 id="riders-title" className="mb-2 text-lg font-semibold">By rider</h2>
-        <ul className="divide-y divide-slate-100">
-          {live.riders.map((r) => (
-            <li key={r.rider.id} className="space-y-1 py-3" data-testid="live-rider">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="mr-auto font-semibold">{r.rider.name}</span>
-                {r.idle && <Chip tone="bad">No contact {r.rider.lastSeenMin} min</Chip>}
-                {r.postponed > 0 && <Chip tone="warn">{r.postponed} postponed</Chip>}
-              </div>
-              <Bar value={r.completed} max={r.total} label={`${r.rider.name}: delivered`} tone="bg-emerald-600" />
-              <p className="text-sm text-slate-700">{r.completed} completed · {r.pending} pending · {r.postponed} postponed · last heard {r.rider.lastSeenMin} min ago</p>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-2"><ProtoNote>Per-rider counts are derived from the order statuses the backend already has. Last-heard time, the exceptions rule and auto-refresh do not exist yet; they are simulated here.</ProtoNote></div>
-      </section>
+      <ul aria-label="By rider" className="divide-y divide-slate-200 border-y border-slate-200">
+        {live.riders.map((r) => (
+          <li key={r.rider.id} className="space-y-1.5 py-3" data-testid="live-rider">
+            <p className="flex items-baseline justify-between gap-3"><span className="text-base font-medium">{r.rider.name}</span><span className="text-slate-600">{r.completed} of {r.total} delivered</span></p>
+            <Bar value={r.completed} max={r.total} label={`${r.rider.name}: delivered`} />
+          </li>
+        ))}
+      </ul>
+
+      <More summary={`Completed orders (${done.length})`}>
+        <ul className="divide-y divide-slate-200" data-testid="completed-list">{done.map((o) => <li key={o.id} className="py-2 text-slate-600">{o.code} · {o.name} · {s.riders.find((r) => r.id === o.riderId)?.name}</li>)}</ul>
+      </More>
+      <ProtoNote>Last-heard time, the exceptions rule and auto-refresh are simulated; progress counts come from order statuses the backend already has.</ProtoNote>
     </div>
   );
 }

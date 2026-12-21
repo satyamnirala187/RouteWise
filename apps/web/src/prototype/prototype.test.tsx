@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PrototypeApp from "./PrototypeApp";
-import { canGenerate, canIssue, confirmSnap, filterOrders, fixItem, generatePlan, issuePlan, liveSummary, nextAction, orderBlockers, readiness, scenario } from "./model";
+import { canGenerate, canIssue, confirmSnap, filterOrders, fixItem, generatePlan, issuePlan, liveSummary, nextAction, orderBlockers, readiness, riderStatus, scenario } from "./model";
 
 afterEach(cleanup);
 
@@ -44,11 +44,19 @@ describe("prototype model", () => {
     expect(live.completed + live.pending + live.postponed).toBe(live.total);
   });
 
-  it("filters orders by text, status and attention", () => {
+  it("filters orders by text and status", () => {
     const { orders } = scenario("attention");
-    expect(filterOrders(orders, { query: "rw-2011", status: "All", attention: false })).toHaveLength(1);
-    expect(filterOrders(orders, { query: "", status: "All", attention: true }).every((o) => o.pin !== "ok" || o.samePinWith)).toBe(true);
-    expect(filterOrders(orders, { query: "", status: "Completed", attention: false })).toHaveLength(0);
+    expect(filterOrders(orders, { query: "rw-2011", status: "All" })).toHaveLength(1);
+    expect(filterOrders(orders, { query: "", status: "Completed" })).toHaveLength(0);
+    expect(filterOrders(orders, { query: "", status: "Pending" })).toHaveLength(orders.length);
+  });
+
+  it("describes each rider with one plain status", () => {
+    const r = scenario("attention").riders;
+    expect(riderStatus(r[0])).toEqual({ text: "Ready", tone: "ok" });
+    expect(riderStatus(r[1]).text).toBe("Waiting for destination confirmation");
+    expect(riderStatus(r[2]).text).toMatch(/^Invited/);
+    expect(riderStatus(r[3])).toEqual({ text: "Deactivated", tone: "bad" });
   });
 });
 
@@ -63,7 +71,7 @@ describe("prototype workspace", () => {
 
   it("opens on the overview, shows the prototype label and moves through every tab", () => {
     mount();
-    expect(screen.getByTestId("proto-strip").textContent).toContain("PROTOTYPE");
+    expect(screen.getByTestId("proto-strip").textContent).toMatch(/prototype/i);
     expect(screen.getByRole("heading", { name: "Overview" })).toBeTruthy();
     for (const [name, heading] of [["Orders", "Orders"], ["Riders", "Riders"], ["Plan", "Plan"], ["Live", "Live"]] as const) {
       fireEvent.click(within(screen.getAllByRole("navigation", { name: "Workspace" })[0]).getByRole("link", { name }));
@@ -98,21 +106,41 @@ describe("prototype workspace", () => {
     expect(screen.getByTestId("round-name").textContent).toBe("Monday batch");
   });
 
-  it("asks for confirmation before a rider is deactivated and changes nothing on cancel", () => {
+  it("keeps Deactivate behind More and asks for confirmation; cancel changes nothing", () => {
     mount("/prototype/riders");
-    fireEvent.click(screen.getByRole("button", { name: "Deactivate Asha" }));
+    expect(screen.queryByRole("button", { name: "Deactivate" })).toBeNull();           // secondary actions are hidden until More opens
+    const more = screen.getByRole("button", { name: "More actions for Asha" });
+    fireEvent.click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(more, { key: "Escape" });
+    expect(screen.queryByRole("button", { name: "Deactivate" })).toBeNull();           // Escape closes it
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
     expect(screen.getByRole("heading", { name: "Deactivate Asha?" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(within(screen.getAllByTestId("rider-row")[0]).getByText("Active")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Deactivate Asha" }));
+    expect(screen.getAllByTestId("rider-row")[0].textContent).toContain("Ready");
+    fireEvent.click(screen.getByRole("button", { name: "More actions for Asha" }));
+    fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
     fireEvent.click(screen.getByRole("button", { name: "Deactivate (prototype)" }));
-    expect(within(screen.getAllByTestId("rider-row")[0]).getByText("Deactivated")).toBeTruthy();
+    expect(screen.queryByText("Asha", { selector: "[data-testid=rider-row] p" })).toBeNull();   // moved out of the main list
+    expect(screen.getByTestId("deactivated-list").textContent).toContain("Asha");
     expect(screen.getByTestId("announce").textContent).toContain("No account was changed");
   });
 
-  it("validates the order editor and keeps the rows in the fix queue until fixed", () => {
+  it("shows the fix queue first and shows bulk assignment only after something is selected", () => {
     mount("/prototype/orders");
-    expect(screen.getAllByTestId("fix-item").length).toBe(5);
+    expect(within(screen.getByTestId("fix-queue")).getAllByTestId("fix-item")).toHaveLength(4);   // the 4 errors; the warning sits in its own collapsed line
+    expect(screen.queryByRole("button", { name: "Assign" })).toBeNull();
+    expect(screen.queryByLabelText("Select RW-2001")).toBeNull();        // no checkboxes until you ask to select
+    fireEvent.click(screen.getByRole("button", { name: "Select orders" }));
+    expect(screen.queryByRole("button", { name: "Assign" })).toBeNull();
+    fireEvent.click(screen.getByLabelText("Select RW-2001"));
+    expect(screen.getByTestId("picked-count").textContent).toBe("1 selected");
+    expect(screen.getByRole("button", { name: "Assign" }).hasAttribute("disabled")).toBe(true);   // needs a rider first
+  });
+
+  it("validates the order editor", () => {
+    mount("/prototype/orders");
     fireEvent.click(screen.getByRole("button", { name: "Edit RW-2001" }));
     fireEvent.change(screen.getByLabelText("Contact"), { target: { value: "123" } });
     fireEvent.click(screen.getByRole("button", { name: "Save order" }));

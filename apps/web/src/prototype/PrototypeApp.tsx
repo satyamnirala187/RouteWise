@@ -31,8 +31,8 @@ export default function PrototypeApp() {
 
 function ProtoStrip({ children }: { children?: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-300 bg-slate-800 px-4 py-1.5 text-xs text-white" data-testid="proto-strip">
-      <b className="rounded bg-amber-300 px-1.5 py-0.5 text-slate-900">PROTOTYPE</b>
+    <div className="flex flex-wrap items-center gap-x-3 border-b border-slate-200 bg-slate-100 px-4 py-1 text-xs text-slate-600" data-testid="proto-strip">
+      <b className="rounded border border-slate-400 px-1.5 py-0.5 font-semibold uppercase tracking-wide text-slate-700">Prototype</b>
       <span className="mr-auto">Synthetic data · nothing is saved or sent</span>{children}
     </div>
   );
@@ -42,7 +42,7 @@ function RiderFrame() {
   return (
     <div className="min-h-dvh">
       <ProtoStrip><NavLink to="/prototype/overview" className="inline-flex min-h-11 items-center underline">← Back to workspace</NavLink></ProtoStrip>
-      <main className="mx-auto max-w-2xl px-4 py-4"><RiderSample /></main>
+      <main className="mx-auto max-w-xl px-4 py-6"><RiderSample /></main>
     </div>
   );
 }
@@ -72,7 +72,7 @@ function Workspace({ s, setS }: { s: ProtoState; setS: (f: ProtoState | ((x: Pro
     <div className="min-h-dvh">
       <ProtoStrip>
         <label className="flex items-center gap-1">Scenario
-          <select aria-label="Prototype scenario" className="min-h-11 max-w-[10.5rem] rounded bg-white px-2 text-slate-900 md:min-h-8 md:max-w-none" value={s.scenario} onChange={(e) => pick(e.target.value as ScenarioId)}>
+          <select aria-label="Prototype scenario" className="min-h-11 max-w-[10.5rem] rounded border border-slate-300 bg-white px-2 text-slate-900 md:min-h-8 md:max-w-none" value={s.scenario} onChange={(e) => pick(e.target.value as ScenarioId)}>
             {SCENARIOS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
           </select></label>
         <NavLink to="/prototype/rider" className="inline-flex min-h-11 items-center underline md:min-h-8">Rider screen sample</NavLink>
@@ -96,8 +96,8 @@ function Workspace({ s, setS }: { s: ProtoState; setS: (f: ProtoState | ((x: Pro
           <ul className="space-y-1">{TABS.map((t) => (
             <li key={t.id}><NavLink to={`/prototype/${t.id}`} className={({ isActive }) => `flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-medium ${isActive ? "bg-brand-600/10 text-brand-700" : "text-slate-700 hover:bg-slate-100"}`}><TabIcon id={t.id} />{t.label}</NavLink></li>))}</ul>
         </nav>
-        <main className="min-w-0 flex-1 px-4 pb-28 pt-4 md:pb-8" id="main">
-          <TabScreen ctx={ctx} />
+        <main className="min-w-0 flex-1 px-4 pb-28 pt-6 md:px-10 md:pb-12 md:pt-10" id="main">
+          <div className="mx-auto max-w-2xl"><TabScreen ctx={ctx} /></div>
         </main>
       </div>
 
@@ -107,7 +107,7 @@ function Workspace({ s, setS }: { s: ProtoState; setS: (f: ProtoState | ((x: Pro
       </nav>
 
       <p role="status" aria-live="polite" className="sr-only" data-testid="announce">{announce}</p>
-      {announce && <p className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-fit max-w-[calc(100vw-2rem)] rounded-md bg-slate-900 px-3 py-2 text-sm text-white shadow md:bottom-4 md:max-w-md" aria-hidden="true">{announce}</p>}
+      {announce && <p data-testid="toast" className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-fit max-w-[calc(100vw-2rem)] rounded-md bg-slate-900 px-3 py-2 text-sm text-white shadow md:bottom-4 md:max-w-md" aria-hidden="true">{announce}</p>}
       <RenameDialog open={renaming} name={s.roundName} onClose={() => setRenaming(false)} onSave={(n) => { update((x) => renameRound(x, n), "Round renamed (prototype)."); setRenaming(false); }} />
     </div>
   );

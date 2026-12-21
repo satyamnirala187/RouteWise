@@ -1,80 +1,54 @@
-// PROTOTYPE ONLY. Plan: per-rider summaries, the pin-snap confirmation and the plan states. The top bar holds the one primary action.
-import { card, secondaryButton } from "../components/ui";
+// PROTOTYPE ONLY. Plan answers one question: is this plan safe to issue? Warnings first, then one line per rider that opens on demand.
+// Generating, issuing and re-optimizing live in the top bar.
 import type { Ctx } from "./ctx";
-import { confirmSnap, nextAction, planBlockers, SNAP_CONFIRM_M } from "./model";
-import { Bar, Chip, ProtoNote } from "./parts";
+import { confirmSnap, planBlockers, SNAP_CONFIRM_M } from "./model";
+import { More, ProtoNote } from "./parts";
 
-export default function Plan({ s, update, go }: Ctx) {
-  const next = nextAction(s);
+export default function Plan({ s, update }: Ctx) {
   const st = s.plan.state;
-  const riders = s.riders.filter((r) => r.inRound);
+  const open = s.plan.snaps.filter((x) => !x.confirmed);
   const blockers = planBlockers(s);
+  const sentence = {
+    none: blockers ? `Not ready to plan: ${blockers} thing${blockers > 1 ? "s" : ""} still need fixing.` : "Ready to plan. Generate the plan from the top bar.",
+    ready: open.length ? `Plan ready, but ${open.length} pin${open.length > 1 ? "s" : ""} moved more than ${SNAP_CONFIRM_M} m and need${open.length > 1 ? "" : "s"} your confirmation before it can be issued.` : "Plan ready. Issue it from the top bar when you are happy with it.",
+    issued: "Plan issued. Riders can see their routes.",
+    out_of_date: `Plan out of date. ${s.plan.note ?? ""} Riders keep the route they were issued until you re-optimize.`,
+  }[st];
+  const riders = s.riders.filter((r) => r.inRound);
   return (
-    <div className="space-y-4">
+    <div className="space-y-8">
       <h1 className="text-xl font-semibold">Plan</h1>
-      <section className={`${card} space-y-2`} aria-label="Plan state">
-        {st === "none" && (<>
-          <p className="flex items-center gap-2 font-semibold"><Chip>No plan yet</Chip></p>
-          <p role="status" className="text-sm text-slate-700">{blockers ? `${blockers} item(s) still block planning.` : "Nothing blocks planning."} Next: {next.why}</p>
-          {blockers > 0 && <button type="button" onClick={() => go(next.tab)} className={secondaryButton}>{next.label} →</button>}
-        </>)}
-        {st === "ready" && (<>
-          <p className="flex items-center gap-2 font-semibold"><Chip tone="warn">Plan ready</Chip> Not issued to riders yet</p>
-          <p role="status" className="text-sm text-slate-700">{s.plan.snaps.some((x) => !x.confirmed) ? "Confirm the pin snaps below, then issue the plan from the top bar." : "Every snap is confirmed. Issue the plan from the top bar."}</p>
-          <ProtoNote>"Issued" is a prototype step. Today a saved plan is visible to riders immediately.</ProtoNote>
-        </>)}
-        {st === "issued" && (<>
-          <p className="flex items-center gap-2 font-semibold"><Chip tone="ok">Plan issued</Chip> Riders can see their routes</p>
-          <p role="status" className="text-sm text-slate-700">Open the Live tab to follow progress.</p>
-        </>)}
-        {st === "out_of_date" && (
-          <div role="alert" className="space-y-1 rounded-lg bg-red-50 px-3 py-2 text-red-950 ring-1 ring-red-200">
-            <p className="flex items-center gap-2 font-semibold"><Chip tone="bad">Plan out of date</Chip></p>
-            <p className="text-sm">{s.plan.note} Riders keep the route they were issued until you re-optimize.</p>
-            <p className="text-sm font-medium">Use Re-optimize routes in the top bar.</p>
-          </div>
-        )}
-      </section>
+      <p role={st === "out_of_date" ? "alert" : "status"} className={`text-2xl font-semibold leading-snug ${st === "out_of_date" ? "text-red-800" : ""}`}>{sentence}</p>
 
-      {st === "ready" && s.plan.snaps.length > 0 && (
-        <section className={`${card} space-y-2`} aria-labelledby="snap-title">
-          <h2 id="snap-title" className="text-lg font-semibold">Pins moved to the road <span className="font-normal text-slate-600">(over {SNAP_CONFIRM_M} m need you)</span></h2>
-          <ul className="space-y-2" data-testid="snaps">
-            {s.plan.snaps.map((x) => (
-              <li key={x.orderCode} className={`flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm ring-1 ${x.confirmed ? "bg-emerald-50 ring-emerald-200" : "bg-amber-50 ring-amber-300"}`}>
-                <span className="mr-auto"><b>{x.orderCode}</b> snapped <b>{x.meters} m</b> to the nearest road. {x.confirmed ? "Confirmed." : "The rider may be sent to the wrong door."}</span>
-                {!x.confirmed && <button type="button" className={secondaryButton} aria-label={`Confirm the ${x.meters} metre snap for ${x.orderCode}`} onClick={() => update((p) => confirmSnap(p, x.orderCode), `${x.orderCode} snap confirmed.`)}>Confirm snap</button>}
-              </li>
-            ))}
-          </ul>
-          <ProtoNote>The routing engine does not report snap distance to the app today. These distances are made up.</ProtoNote>
-        </section>
+      {st === "ready" && open.length > 0 && (
+        <ul className="divide-y divide-slate-200 border-y border-amber-300" data-testid="snaps" aria-label="Pins to confirm">
+          {open.map((x) => (
+            <li key={x.orderCode} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center">
+              <p className="min-w-0 flex-1"><span className="block text-base font-medium text-amber-950">{x.orderCode} snapped {x.meters} m to the nearest road</span><span className="block text-slate-600">The rider may be sent to the wrong door. Check the pin, then confirm.</span></p>
+              <button type="button" className="min-h-11 rounded-md px-4 font-semibold ring-1 ring-amber-600 hover:bg-amber-50" aria-label={`Confirm the ${x.meters} metre snap for ${x.orderCode}`}
+                onClick={() => update((p) => confirmSnap(p, x.orderCode), `${x.orderCode} snap confirmed.`)}>Confirm</button>
+            </li>
+          ))}
+        </ul>
       )}
 
       {st !== "none" && (
-        <section aria-labelledby="riders-plan-title" className="space-y-2">
-          <h2 id="riders-plan-title" className="text-lg font-semibold">Per rider</h2>
-          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {riders.map((r) => {
-              const p = s.plan.perRider[r.id] ?? { stops: 0, km: 0, minutes: 0 };
-              const full = p.stops >= r.capacity;
-              return (
-                <li key={r.id} className={`${card} space-y-2`} data-testid="rider-plan">
-                  <div className="flex items-center gap-2"><span className="mr-auto font-semibold">{r.name}</span><span className="text-sm text-slate-600">{r.vehicle === "bike" ? "Motorbike" : "Scooter"}</span></div>
-                  <dl className="grid grid-cols-3 gap-2 text-sm">
-                    <div><dt className="text-slate-600">Stops</dt><dd className="text-lg font-semibold">{p.stops}</dd></div>
-                    <div><dt className="text-slate-600">Distance</dt><dd className="text-lg font-semibold">{p.km} km</dd></div>
-                    <div><dt className="text-slate-600">Time</dt><dd className="text-lg font-semibold">≈ {p.minutes} min</dd></div>
-                  </dl>
-                  <Bar value={p.stops} max={r.capacity} label={`${r.name}: capacity used`} tone={full ? "bg-amber-600" : "bg-brand-600"} />
-                  <p className="text-xs text-slate-700">{p.stops} of {r.capacity} capacity{full ? " (full)" : ""} · traffic-free estimate</p>
-                </li>
-              );
-            })}
-          </ul>
-          <ProtoNote>Distances and times use a made-up formula in this prototype; the real planner already reports road distance and time per rider.</ProtoNote>
-        </section>
+        <ul aria-label="Per rider" className="divide-y divide-slate-200 border-y border-slate-200">
+          {riders.map((r) => {
+            const p = s.plan.perRider[r.id] ?? { stops: 0, km: 0, minutes: 0 };
+            const codes = s.orders.filter((o) => o.riderId === r.id && o.status === "Pending").map((o) => o.code);
+            return (
+              <li key={r.id} data-testid="rider-plan">
+                <More summary={<span className="flex flex-1 flex-wrap items-baseline gap-x-3"><span className="font-semibold text-slate-900">{r.name}</span><span className="text-slate-600">{p.stops} stops · ≈ {p.minutes} min · {p.km} km</span></span>}>
+                  <p className="text-slate-600">{r.vehicle === "bike" ? "Motorbike" : "Scooter"} · {p.stops} of {r.capacity} capacity{p.stops >= r.capacity ? " (full)" : ""} · traffic-free estimate</p>
+                  <p className="mt-1 text-slate-600">Orders: {codes.join(", ") || "none"}</p>
+                </More>
+              </li>
+            );
+          })}
+        </ul>
       )}
+      <ProtoNote>Distances, times and snap distances use made-up numbers. "Issued" is a prototype step; today a saved plan is visible to riders at once.</ProtoNote>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 // PROTOTYPE ONLY. Small shared pieces for the workspace screens.
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { primaryButton, secondaryButton } from "../components/ui";
 import type { RoundStatus, TabId } from "./model";
 
@@ -12,9 +12,49 @@ export function Chip({ tone = "neutral", children }: { tone?: Tone; children: Re
 }
 export const statusTone = (s: RoundStatus) => s.tone;
 
-/** Marks something the current backend cannot do. Always visible text, never colour alone. */
+/** One quiet line per page saying what is mocked. Always text, never colour alone. */
 export function ProtoNote({ children }: { children: ReactNode }) {
-  return <p className="rounded-md border border-dashed border-slate-400 bg-slate-50 px-3 py-2 text-xs text-slate-700"><b>Prototype state.</b> {children}</p>;
+  return <p className="text-sm text-slate-500"><b className="font-semibold">Prototype:</b> {children}</p>;
+}
+
+/** A collapsed section: one readable line that opens on demand (native <details>, keyboard and screen-reader friendly). */
+export function More({ summary, children, open }: { summary: ReactNode; children: ReactNode; open?: boolean }) {
+  return (
+    <details open={open} className="group">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-base font-medium text-slate-700 marker:hidden hover:text-slate-900">
+        <span aria-hidden="true" className="text-slate-400 transition-transform group-open:rotate-90">›</span>{summary}
+      </summary>
+      <div className="pb-2 pt-1">{children}</div>
+    </details>
+  );
+}
+
+/** A "More" button that opens a short list of secondary actions. Escape and clicking elsewhere close it. */
+export function MoreMenu({ label, items }: { label: string; items: { label: string; onSelect: () => void; danger?: boolean }[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
+  }, [open]);
+  return (
+    <div ref={ref} className="relative"
+      onKeyDown={(e) => { if (e.key === "Escape" && open) { setOpen(false); ref.current?.querySelector("button")?.focus(); } }}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
+      <button type="button" aria-expanded={open} aria-label={label} onClick={() => setOpen((o) => !o)}
+        className="inline-flex min-h-11 items-center rounded-md px-3 font-medium text-slate-700 hover:bg-slate-100">More</button>
+      {open && (
+        <ul className="absolute right-0 z-20 mt-1 w-52 rounded-lg bg-white py-1 shadow-lg ring-1 ring-slate-200">
+          {items.map((it) => (
+            <li key={it.label}><button type="button" onClick={() => { setOpen(false); it.onSelect(); }}
+              className={`flex min-h-11 w-full items-center px-4 text-left hover:bg-slate-50 ${it.danger ? "text-red-800" : "text-slate-800"}`}>{it.label}</button></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 export const dangerButton = "min-h-11 rounded-md px-4 font-semibold text-red-800 ring-1 ring-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60";

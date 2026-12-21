@@ -58,7 +58,7 @@ export function readiness(s: ProtoState): Check[] {
     issued: "Issued to riders.", out_of_date: s.plan.note ?? "Something changed after it was issued." }[s.plan.state];
   return [
     { id: "orders", label: "Orders valid", status: ob ? "blocked" : "done", tab: "orders",
-      detail: ob ? `${ob} order(s) need a fix before planning.` : `All ${s.orders.length} orders have a valid pin.` },
+      detail: ob ? `${ob} order(s) need a fix before planning.` : `All ${s.orders.length} orders have a valid pin.${warningCount(s) ? ` ${warningCount(s)} warning(s) to check.` : ""}` },
     { id: "riders", label: "Riders ready", status: ab ? "blocked" : "done", tab: "riders",
       detail: ab ? `${ab} of ${ps.length} riders cannot take part yet (invited or deactivated).` : `${ps.length} riders have active accounts.` },
     { id: "destinations", label: "Destinations confirmed", status: un ? "blocked" : ab ? "pending" : "done", tab: "riders",
@@ -89,10 +89,19 @@ export function nextAction(s: ProtoState): Next {
   return { kind: "issue", label: "Issue plan to riders", tab: "plan", why: "The plan is ready and every snap is confirmed." };
 }
 
-export function filterOrders(orders: POrder[], q: { query: string; status: Status | "All"; attention: boolean }): POrder[] {
+export function filterOrders(orders: POrder[], q: { query: string; status: Status | "All" }): POrder[] {
   const t = q.query.trim().toLowerCase();
-  return orders.filter((o) => (q.status === "All" || o.status === q.status) && (!q.attention || o.pin !== "ok" || !!o.samePinWith && !o.group)
-    && (!t || `${o.code} ${o.name} ${o.product} ${o.contact}`.toLowerCase().includes(t)));
+  return orders.filter((o) => (q.status === "All" || o.status === q.status) && (!t || `${o.code} ${o.name} ${o.product} ${o.contact}`.toLowerCase().includes(t)));
+}
+
+/** One plain sentence per rider: the only status the Riders page shows. */
+export function riderStatus(r: PRider): { text: string; tone: "ok" | "warn" | "bad" } {
+  if (r.account === "deactivated") return { text: "Deactivated", tone: "bad" };
+  if (r.account === "invited") return { text: "Invited, has not signed in yet", tone: "warn" };
+  if (!r.inRound) return { text: "Not in this round", tone: "warn" };
+  if (r.confirmation === "outdated") return { text: "Destination changed, needs confirming", tone: "warn" };
+  if (r.confirmation !== "confirmed") return { text: "Waiting for destination confirmation", tone: "warn" };
+  return { text: "Ready", tone: "ok" };
 }
 
 export interface RiderLive { rider: PRider; pending: number; postponed: number; completed: number; total: number; idle: boolean }

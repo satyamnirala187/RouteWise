@@ -1,20 +1,22 @@
-// PROTOTYPE ONLY. Riders: account status, round readiness and destination confirmation, with invite / reset / deactivate.
-// Every action here changes the in-memory prototype only: the real accounts are still created with the CLI.
+// PROTOTYPE ONLY. Riders answers one question: who is ready? One row per rider; secondary actions sit behind More with a
+// confirmation. Every action changes the in-memory prototype only: real accounts are still created with the CLI.
 import { useState, type FormEvent } from "react";
-import { card, ConfirmationBadge, inputClass, primaryButton, secondaryButton } from "../components/ui";
+import { inputClass, primaryButton, secondaryButton } from "../components/ui";
 import type { Vehicle } from "../api";
 import type { Ctx } from "./ctx";
-import { inviteRider, patchRider, pendingOf, type AccountState, type PRider, type ProtoState } from "./model";
-import { Chip, ConfirmDialog, dangerButton, Dialog, ProtoNote } from "./parts";
+import { inviteRider, patchRider, pendingOf, riderStatus, type PRider, type ProtoState } from "./model";
+import { ConfirmDialog, Dialog, More, MoreMenu, ProtoNote } from "./parts";
 
-const ACCOUNT: Record<AccountState, { label: string; tone: "ok" | "warn" | "bad" }> = { active: { label: "Active", tone: "ok" }, invited: { label: "Invited", tone: "warn" }, deactivated: { label: "Deactivated", tone: "bad" } };
-const readyText = (r: PRider) => !r.inRound ? "Not in this round" : r.account !== "active" ? "Not ready: no active account" : r.confirmation !== "confirmed" ? "Not ready: destination not confirmed" : "Ready";
+const TEXT = { ok: "text-emerald-800", warn: "text-amber-900", bad: "text-red-800" } as const;
 type Pending = { kind: "reset" | "deactivate"; rider: PRider } | null;
 
 export default function Riders({ s, update }: Ctx) {
   const [pending, setPending] = useState<Pending>(null);
   const [inviting, setInviting] = useState(false);
   const close = () => setPending(null);
+  const active = s.riders.filter((r) => r.account !== "deactivated");
+  const gone = s.riders.filter((r) => r.account === "deactivated");
+  const ready = active.filter((r) => riderStatus(r).tone === "ok").length;
   const confirm = () => {
     if (!pending) return;
     const { kind, rider } = pending;
@@ -27,29 +29,32 @@ export default function Riders({ s, update }: Ctx) {
   };
   const pend = pending ? pendingOf(s, pending.rider.id) : 0;
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
+    <div className="space-y-8">
+      <div className="flex items-center gap-3">
         <h1 className="mr-auto text-xl font-semibold">Riders</h1>
-        <button type="button" className={secondaryButton} onClick={() => setInviting(true)}>Invite rider</button>
+        <button type="button" className={primaryButton} onClick={() => setInviting(true)}>Invite rider</button>
       </div>
-      <ProtoNote>Today rider accounts are created, reset and deactivated with the command-line tool. These controls only change this prototype.</ProtoNote>
-      <ul className="space-y-3" aria-label="Riders" data-testid="rider-list">
-        {s.riders.map((r) => {
-          const ok = readyText(r) === "Ready";
+      <p role="status" className="text-2xl font-semibold leading-snug">{ready} of {active.length} riders ready.</p>
+      <ul aria-label="Riders" className="divide-y divide-slate-200 border-y border-slate-200" data-testid="rider-list">
+        {active.map((r) => {
+          const st = riderStatus(r);
           return (
-            <li key={r.id} className={`${card} md:grid md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-center md:gap-4`} data-testid="rider-row" data-rider={r.name}>
-              <div><p className="font-semibold">{r.name} <span className="font-normal text-slate-600">({r.username})</span></p>
-                <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-700"><Chip tone={ACCOUNT[r.account].tone}>{ACCOUNT[r.account].label}</Chip>{r.vehicle === "bike" ? "Motorbike" : "Scooter"} · capacity {r.capacity}</p></div>
-              <p className="mt-2 text-sm md:mt-0"><span className="block text-xs text-slate-600">This round</span><span className={ok ? "font-medium text-emerald-900" : "font-medium text-amber-950"}>{readyText(r)}</span></p>
-              <p className="mt-2 text-sm md:mt-0"><span className="block text-xs text-slate-600">Destination</span>{r.inRound && r.account === "active" ? <ConfirmationBadge state={r.confirmation} /> : <span className="text-slate-600">—</span>}</p>
-              <div className="mt-3 flex flex-wrap gap-2 md:mt-0">
-                <button type="button" className={secondaryButton} disabled={r.account === "deactivated"} onClick={() => setPending({ kind: "reset", rider: r })} aria-label={`Reset password for ${r.name}`}>Reset password</button>
-                <button type="button" className={dangerButton} disabled={r.account === "deactivated"} onClick={() => setPending({ kind: "deactivate", rider: r })} aria-label={`Deactivate ${r.name}`}>Deactivate</button>
-              </div>
+            <li key={r.id} className="flex min-h-16 items-center gap-3 py-2" data-testid="rider-row" data-rider={r.name}>
+              <div className="min-w-0 flex-1"><p className="text-base font-medium">{r.name}</p><p className={TEXT[st.tone]}>{st.text}</p></div>
+              <MoreMenu label={`More actions for ${r.name}`} items={[
+                { label: "Reset password", onSelect: () => setPending({ kind: "reset", rider: r }) },
+                { label: "Deactivate", danger: true, onSelect: () => setPending({ kind: "deactivate", rider: r }) },
+              ]} />
             </li>
           );
         })}
       </ul>
+      {gone.length > 0 && (
+        <More summary={`Deactivated (${gone.length})`}>
+          <ul data-testid="deactivated-list" className="divide-y divide-slate-200">{gone.map((r) => <li key={r.id} className="py-2 text-slate-600">{r.name} · {r.username}</li>)}</ul>
+        </More>
+      )}
+      <ProtoNote>Today rider accounts are created, reset and deactivated with the command-line tool. These controls only change this prototype.</ProtoNote>
 
       <ConfirmDialog open={pending?.kind === "reset"} title={`Reset password for ${pending?.rider.name ?? ""}?`} confirmLabel="Reset password (prototype)" onConfirm={confirm} onClose={close}>
         <p>A one-time password would be shown to you once, and {pending?.rider.name}'s current sessions would end.</p>

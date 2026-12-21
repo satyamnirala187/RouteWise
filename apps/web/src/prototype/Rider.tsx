@@ -1,10 +1,11 @@
-// PROTOTYPE ONLY. Rider alignment sample: the REAL DeliveryView (production wording and actions) fed synthetic data, with the next
-// stop first. The real UpdateBanner is shown on demand so the overlap with the action buttons can be seen and measured.
+// PROTOTYPE ONLY. Rider alignment sample: "where do I go next?" The next customer is the dominant card (the REAL production
+// panel, so wording and actions are the production ones); the rest of the route is collapsed. The full production delivery view
+// (Route card, every stop) is one tap away for comparison. The real UpdateBanner can be shown to check it never covers an action.
 import { useState } from "react";
 import type { DeliveryItem, DeliveryView as View, Status } from "../api";
-import DeliveryView, { type StatusActions } from "../components/DeliveryView";
+import DeliveryView, { NextCustomer, type StatusActions } from "../components/DeliveryView";
 import { UpdateBannerView } from "../components/UpdateBanner";
-import { ProtoNote } from "./parts";
+import { More, ProtoNote } from "./parts";
 
 const item = (n: number, name: string, status: Status = "Pending"): DeliveryItem => ({
   id: `d${n}`, order_code: `RW-${2000 + n}`, customer_name: name, product: `Synthetic parcel ${n}`, contact: `0000003 ${String(n).padStart(4, "0")}`, instructions: n === 2 ? "Ring twice (synthetic)." : null,
@@ -23,18 +24,25 @@ const none = () => undefined;
 const ACTIONS: StatusActions = { saving: null, confirming: null, failed: null, change: none, confirm: none, retry: none };
 
 export default function RiderSample() {
-  const [banner, setBanner] = useState(false), [noDone, setNoDone] = useState(false);
+  const [banner, setBanner] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const actions = { ...ACTIONS, confirming, confirm: setConfirming };
+  const rest = SAMPLE.sequence.slice(1);
   return (
-    <div className="space-y-3">
-      <h1 className="text-xl font-semibold">Rider screen sample</h1>
-      <ProtoNote>This is the production delivery view with synthetic data; buttons change nothing. The next customer sits at the top, then the route, then the remaining stops.</ProtoNote>
-      <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5" checked={banner} onChange={(e) => setBanner(e.target.checked)} data-testid="show-banner" />Show the "update available" banner</label>
-      <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5" checked={noDone} onChange={(e) => setNoDone(e.target.checked)} data-testid="hide-completed" />Hide completed (the last card then has action buttons)</label>
-      {/* The bottom space is reserved only while the banner shows. This is the proposed fix; the production page does not reserve it yet. */}
-      <div data-testid="rider-body" className={banner ? "pb-32" : ""}>
-        <DeliveryView view={noDone ? { ...SAMPLE, completed: [] } : SAMPLE} actions={{ ...ACTIONS, confirming, confirm: setConfirming }} />
-      </div>
+    <div className="space-y-6">
+      <h1 className="text-xl font-semibold">Where do I go next?</h1>
+      <NextCustomer view={SAMPLE} actions={actions} />
+      <More summary={`Remaining stops (${rest.length})`}>
+        <ol className="divide-y divide-slate-200" data-testid="remaining-stops">
+          {rest.map((st) => <li key={st.seq} className="flex min-h-12 items-center gap-3 py-2"><span className="w-14 shrink-0 font-semibold">Stop {st.seq}</span><span className="min-w-0 flex-1 truncate">{st.orders[0].customer_name}</span></li>)}
+        </ol>
+        <p className="py-1 text-slate-600">1 Postponed · 1 Completed</p>
+      </More>
+      <More summary="Full route and deliveries (production view)"><DeliveryView view={SAMPLE} actions={actions} /></More>
+      <ProtoNote>Synthetic data; buttons change nothing. The panel above is the production next-customer panel.</ProtoNote>
+      <label className="flex min-h-11 items-center gap-2 text-sm text-slate-600"><input type="checkbox" className="size-5" checked={banner} onChange={(e) => setBanner(e.target.checked)} data-testid="show-banner" />Show the "update available" banner</label>
+      {/* Bottom space is reserved only while the banner shows (the same fix as the production update-banner change). */}
+      <div data-testid="rider-body" className={banner ? "pb-28" : ""} aria-hidden="true" />
       {banner && <UpdateBannerView apply={none} />}
     </div>
   );
