@@ -9,6 +9,7 @@ import OrdersPage from "./pages/OrdersPage";
 import PlanPage from "./pages/PlanPage";
 import RiderPage from "./pages/RiderPage";
 import RoundSetupPage from "./pages/RoundSetupPage";
+import PrototypeApp from "./prototype/PrototypeApp";   // Step 2A review prototype (synthetic data, no API calls); remove with src/prototype/ after the owner review
 import SettingsPage from "./pages/SettingsPage";
 
 // Route guards only choose which screen to show. Every permission is enforced by the API.
@@ -72,6 +73,7 @@ export default function App() {
       >
         <Route index element={<RiderPage onUnauthorized={onSignedOut} />} />
       </Route>
+      <Route path="/prototype/*" element={<PrototypeApp />} />
       <Route path="*" element={<Navigate to={home} replace />} />
     </Routes>
   );
