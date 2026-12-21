@@ -326,3 +326,67 @@ test("two builds: with no tab left open, the waiting build takes over (next laun
     expect(await loadedScripts(launch)).toContain(`/assets/${js2}`);
   }, v1);
 });
+
+// A waiting update shows a banner at the bottom of the screen. It must never cover the last thing on a page (a rider's last
+// action, the end of an admin page), and the rider's last action must stay clickable at scroll end on a phone-sized screen.
+test("two builds: the update banner never covers the last action or the end of a page at scroll end (390 px)", async ({ browser }, testInfo: TestInfo) => {
+  test.setTimeout(120_000);
+  const { v1, v2, id1, id2, js1 } = await twoBuilds(testInfo);
+  await run(browser, async (server, ctx) => {
+    const { tabA, tabB } = await updateWaiting(server, ctx, v2, { id1, id2, js1 });
+    await tabA.close();
+    const banner = tabB.getByTestId("shell-update");
+    await expect(banner).toBeVisible();
+
+    // Synthetic deliveries (the page only reads them): three pending stops, then one Postponed order, so the page's LAST card
+    // ends with an action button ("Return to Pending") and nothing sits below it.
+    const item = (n: number, status: string) => ({ id: `d${n}`, order_code: `RW-${n}`, customer_name: `Customer ${n}`, product: `Parcel ${n}`, contact: `0000003 000${n}`,
+      instructions: null, status, version: 1, location: { lat: 28.69 + n / 1000, lng: 77.21 }, location_issue: null });
+    const view = { round_id: "r1", round_name: "Synthetic round", participating: true,
+      setup: { start: { kind: "office", label: "Office" }, destination: { kind: "last_stop", label: null }, vehicle: "scooter", confirmation: "confirmed" },
+      plan: null, sequence: [1, 2, 3].map((n) => ({ seq: n, orders: [item(n, "Pending")], customers: 1, shared: false, location: { lat: 28.69, lng: 77.21 }, location_issue: null })),
+      unsequenced: [], postponed: [item(4, "Postponed")], completed: [], reroute: null };
+    await tabB.route("**/api/rider/delivery-rounds", (r) => r.fulfill({ json: [{ round_id: "r1", round_name: "Synthetic round", participating: true, confirmation: "confirmed", has_plan: false, orders: { pending: 3, postponed: 1, completed: 0 } }] }));
+    await tabB.route("**/api/rider/rounds/r1/deliveries", (r) => r.fulfill({ json: view }));
+
+    await tabB.getByLabel("Username").fill("rider_a_e2e");
+    await tabB.getByLabel("Password").fill(state.passwords.rider_a_e2e);
+    await tabB.getByRole("button", { name: "Sign in" }).click();
+    const last = tabB.getByTestId("delivery-view").getByRole("button", { name: "Return to Pending" });
+    await expect(last).toBeVisible();
+
+    const rects = () => tabB.evaluate(() => {
+      const b = document.querySelector('[data-testid="shell-update"]')!.getBoundingClientRect();
+      const btn = [...document.querySelectorAll('[data-testid="delivery-view"] button')].find((e) => e.textContent?.trim() === "Return to Pending")!;
+      const r = btn.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { banner: { top: b.top, bottom: b.bottom }, button: { top: r.top, bottom: r.bottom }, clickable: !!hit && btn.contains(hit),
+        scrolls: document.documentElement.scrollHeight > innerHeight, innerHeight };
+    });
+    expect((await rects()).scrolls).toBe(true);                      // the page really is longer than the screen
+    await tabB.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const end = await rects();
+    testInfo.annotations.push({ type: "measured at scroll end (390 px)", description: JSON.stringify(end) });
+    console.log("update banner, rider page at scroll end:", JSON.stringify(end));
+    expect(end.button.bottom).toBeLessThanOrEqual(end.banner.top);   // the last action ends above the banner...
+    expect(end.clickable).toBe(true);                                // ...and is the element at its own centre
+    expect(end.banner.bottom).toBeLessThanOrEqual(end.innerHeight);
+    await last.click();                                              // a real click lands on it (the page ignores it: no actions are wired to the mock)
+
+    // Scrolled back to the top the banner still sits at the bottom edge of the screen.
+    await tabB.evaluate(() => window.scrollTo(0, 0));
+    const top = await rects();
+    expect(Math.round(top.banner.bottom)).toBe(top.innerHeight);
+
+    // An admin page: the end of the page content is above the banner too.
+    await tabB.getByRole("button", { name: "Sign out" }).click();
+    await tabB.getByLabel("Username").fill("admin_e2e");
+    await tabB.getByLabel("Password").fill(state.passwords.admin_e2e);
+    await tabB.getByRole("button", { name: "Sign in" }).click();
+    await expect(tabB.getByRole("link", { name: "Round setup" })).toBeVisible();
+    await tabB.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const admin = await tabB.evaluate(() => ({ main: document.querySelector("main")!.getBoundingClientRect().bottom, banner: document.querySelector('[data-testid="shell-update"]')!.getBoundingClientRect().top }));
+    console.log("update banner, admin page at scroll end:", JSON.stringify(admin));
+    expect(admin.main).toBeLessThanOrEqual(admin.banner);
+  }, v1);
+});
