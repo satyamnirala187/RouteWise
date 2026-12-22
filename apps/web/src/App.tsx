@@ -8,7 +8,7 @@ import HistoryPage from "./pages/HistoryPage";
 import LivePage from "./pages/LivePage";
 import ImportPage from "./pages/ImportPage";
 import LoginPage from "./pages/LoginPage";
-import OrdersPage from "./pages/OrdersPage";
+import PreparePage from "./pages/PreparePage";
 import PlanPage from "./pages/PlanPage";
 import RiderPage from "./pages/RiderPage";
 import RoundSetupPage from "./pages/RoundSetupPage";
@@ -67,7 +67,7 @@ export default function App() {
         element={session?.role === "admin" ? <AdminShell onSignOut={signOut} /> : <Navigate to={home} replace />}
       >
         <Route index element={<ToPrepare />} />
-        <Route path="prepare" element={<OrdersPage onUnauthorized={onSignedOut} />} />
+        <Route path="prepare" element={<PreparePage onUnauthorized={onSignedOut} />} />
         <Route path="live" element={<LivePage onUnauthorized={onSignedOut} />} />
         <Route path="history" element={<HistoryPage onUnauthorized={onSignedOut} />} />
         <Route path="round" element={<RoundSetupPage onUnauthorized={onSignedOut} />} />

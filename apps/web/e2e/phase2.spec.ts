@@ -4,13 +4,13 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   Api, P, PRIVATE_STRINGS, coords, ensureDepots, expectNoBrowserStorage, expectNoHorizontalOverflow, gotoRound, hold,
-  importRound, isMobile, newPage, prepareRound, shot, shotOf, signIn, state, waitRun,
+  importRound, newPage, prepareRound, shot, shotOf, signIn, state, waitRun,
 } from "./phase2-helpers";
 
 test.afterEach(() => hold(false));
 
 const TITLES: Record<string, string> = {
-  Orders: "Orders", "Round setup": "Round setup", Plan: "Plan routes", Import: "Import orders", "Office & riders": "Office, Warehouse and riders",
+  Orders: "Prepare the round.", "Round setup": "Round setup", Plan: "Plan routes", Import: "Import orders", "Office & riders": "Office, Warehouse and riders",
 };
 /** Click a main-navigation link and wait until that page has rendered. */
 const nav = (page: Page, name: string) => ({
@@ -28,7 +28,7 @@ const route = (page: Page, rider: string) => page.locator(`[data-testid=plan-rou
 const codesIn = async (loc: Locator) => (await loc.locator("[data-testid=stop-order]").allTextContents()).map((s) => s.trim());
 
 async function orderItem(page: Page, code: string) {
-  return isMobile() ? page.getByTestId("order-card").filter({ hasText: code }) : page.getByTestId("order-row").filter({ hasText: code });
+  return page.getByTestId("order-row").filter({ hasText: code });
 }
 
 async function chooseDestination(rp: Page, rid: string, kind: RegExp, at?: { lat: number; lng: number }) {
@@ -214,7 +214,7 @@ test("equal and manual modes with owner locks, first delivery, bulk assignment a
 
   await gotoRound(page, "/admin", rid);
   const item = await orderItem(page, first);
-  await item.getByRole("button", { name: "Edit" }).click();
+  await item.getByRole("button", { name: /^Edit / }).click();
   const editor = page.getByTestId("order-editor");
   await expect(editor.getByTestId("assigned-rider")).toContainText("none yet");
   await editor.getByLabel("Owner lock").selectOption({ label: "Lock to Dev" });
@@ -225,6 +225,7 @@ test("equal and manual modes with owner locks, first delivery, bulk assignment a
   await expect(item.getByTestId("priority-badge")).toBeVisible();
   await expect(item.getByTestId("assigned-badge")).toHaveCount(0);  // a lock is not an assignment
   await shot(page, "08-order-lock-priority");
+  await page.getByRole("button", { name: "Close", exact: true }).first().click();
 
   await nav(page, "Plan").click();
   await page.getByRole("radio", { name: /^Equal/ }).check();
@@ -494,7 +495,7 @@ test("polling stops on navigation, round switching and session expiry; stale res
 
   // Navigation away: no further polling.
   await nav(page, "Orders").click();
-  await expect(page.getByRole("heading", { name: "Orders", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Prepare the round.", exact: true })).toBeVisible();
   let t = Date.now();
   await page.waitForTimeout(3500);
   expect(pollsSince(t)).toBe(0);

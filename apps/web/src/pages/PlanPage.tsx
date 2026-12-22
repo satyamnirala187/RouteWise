@@ -14,7 +14,8 @@ const MODES: { mode: Mode; title: string; text: string }[] = [
 
 type Refusal = { code?: string; message: string; details: string[] } | null;
 
-export default function PlanPage({ onUnauthorized }: { onUnauthorized: () => void }) {
+/** `embedded`: shown inside a Prepare drawer, which supplies the title and the round (same `?round=`). */
+export default function PlanPage({ onUnauthorized, embedded = false }: { onUnauthorized: () => void; embedded?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const handle = useErrorHandler(onUnauthorized, setError, "Could not load planning.");
   const { rounds, roundId, select } = useRounds(handle);
@@ -201,8 +202,8 @@ export default function PlanPage({ onUnauthorized }: { onUnauthorized: () => voi
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <h1 className="mr-auto text-xl font-semibold">Plan routes</h1>
-        <RoundPicker rounds={rounds} roundId={roundId} onSelect={select} />
+        {!embedded && <h1 className="mr-auto text-xl font-semibold">Plan routes</h1>}
+        {!embedded && <RoundPicker rounds={rounds} roundId={roundId} onSelect={select} />}
         <button type="button" className={secondaryButton} disabled={!roundId || refreshing || savingMode}
           onClick={() => roundId && refresh(roundId)}>Refresh readiness</button>
       </div>

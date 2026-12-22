@@ -8,7 +8,7 @@ const START_LABEL: Record<DepotKind, string> = { office: "Office", warehouse: "W
 
 // Round → riders: participation, vehicle, capacity and start; destinations are shown by kind and
 // confirmation state only. Riders choose and confirm their own destination on their phone.
-export default function RoundSetupPage({ onUnauthorized }: { onUnauthorized: () => void }) {
+export default function RoundSetupPage({ onUnauthorized, embedded = false }: { onUnauthorized: () => void; embedded?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const handle = useErrorHandler(onUnauthorized, setError, "Could not load the round setup.");
   const { rounds, roundId, select } = useRounds(handle);
@@ -50,8 +50,8 @@ export default function RoundSetupPage({ onUnauthorized }: { onUnauthorized: () 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <h1 className="mr-auto text-xl font-semibold">Round setup</h1>
-        <RoundPicker rounds={rounds} roundId={roundId} onSelect={select} />
+        {!embedded && <h1 className="mr-auto text-xl font-semibold">Round setup</h1>}
+        {!embedded && <RoundPicker rounds={rounds} roundId={roundId} onSelect={select} />}
       </div>
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
       {readiness && (

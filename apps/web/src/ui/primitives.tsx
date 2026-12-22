@@ -41,7 +41,7 @@ export const inputClass = "block min-h-12 w-full rounded-[13px] border-2 border-
 export const quietButton = "inline-flex min-h-11 items-center rounded-full px-3 text-sm font-bold text-rw-muted";
 
 /** A native <dialog>: focus moves in and stays in, Esc closes without saving, and focus returns to what opened it. */
-export function Sheet({ open, onClose, title, variant, children }: { open: boolean; onClose: () => void; title: string; variant: "drawer" | "sheet"; children: ReactNode }) {
+export function Sheet({ open, onClose, title, variant, wide = false, children }: { open: boolean; onClose: () => void; title: string; variant: "drawer" | "sheet"; wide?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {
@@ -51,7 +51,7 @@ export function Sheet({ open, onClose, title, variant, children }: { open: boole
     if (!open && el.open) { if (typeof el.close === "function") el.close(); else el.removeAttribute("open"); }
   }, [open]);
   const shape = variant === "drawer"
-    ? "fixed inset-y-0 right-0 m-0 h-dvh max-h-none w-full max-w-none border-l-[3px] border-rw-ink md:w-[493px]"
+    ? `fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-full max-w-none border-l-[3px] border-rw-ink ${wide ? "md:w-[min(920px,94vw)]" : "md:w-[493px]"}`
     : "m-auto mt-[26dvh] w-[min(587px,calc(100vw-2rem))] rounded-[20px] border-[3px] border-rw-ink";
   return (
     <dialog ref={ref} aria-labelledby={id} onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }}
