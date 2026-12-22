@@ -179,6 +179,7 @@ def main() -> int:
         if run["state"] != "succeeded":
             raise SystemExit(f"planning did not succeed: {run['state']} {run.get('error')}")
         plan = admin.get(f"/api/admin/rounds/{rid}/plan")
+        admin.send("POST", f"/api/admin/rounds/{rid}/issue", json={"plan_version": plan["version"]})
         route_a = next(r for r in plan["routes"] if r["rider"] == "Test Rider A")
         codes_a = [o["order_code"] for s in route_a["stops"] for o in s["orders"]]
         orders = {o["order_code"]: o for o in admin.get(f"/api/admin/rounds/{rid}/orders")}

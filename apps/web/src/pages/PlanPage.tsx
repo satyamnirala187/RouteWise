@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { api, ApiError, type AdminOrder, type Mode, type Plan, type PlanningRun, type PlanVersion, type Readiness } from "../api";
+import { api, ApiError, farPins, type AdminOrder, type FarPin, type Mode, type Plan, type PlanningRun, type PlanVersion, type Readiness } from "../api";
 import PlanView from "../components/PlanView";
 import { card, Message, primaryButton, RoundPicker, secondaryButton, type Note } from "../components/ui";
 import { FIX, isTerminal, km, pollRun, RUN_STATE_LABEL } from "../planning";
@@ -12,7 +12,7 @@ const MODES: { mode: Mode; title: string; text: string }[] = [
   { mode: "manual", title: "Manual", text: "You lock an owner on every Pending order (bulk owner assignment on Orders); only the order of stops is optimized." },
 ];
 
-type Refusal = { code?: string; message: string; details: string[] } | null;
+type Refusal = { code?: string; message: string; details: string[]; far?: FarPin[] } | null;
 
 /** `embedded`: shown inside a Prepare drawer, which supplies the title and the round (same `?round=`). */
 export default function PlanPage({ onUnauthorized, embedded = false }: { onUnauthorized: () => void; embedded?: boolean }) {
@@ -119,17 +119,17 @@ export default function PlanPage({ onUnauthorized, embedded = false }: { onUnaut
     return () => ac.abort();
   }, [activeRunId, roundId, loadPlans, handle]);
 
-  async function optimize() {
+  async function optimize(accepted: FarPin[] = []) {
     if (!roundId) return;
     const id = roundId;
     setBusy(true); setRefusal(null); setNote(null);
     try {
-      const r = await api<PlanningRun>(`/api/admin/rounds/${id}/optimize`, { method: "POST" });
+      const r = await api<PlanningRun>(`/api/admin/rounds/${id}/optimize`, { method: "POST", json: { confirmed_far_pins: accepted.map(({ id, version }) => ({ id, version })) } });
       if (current.current === id) { setRun(r); setViewing(null); }
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return onUnauthorized();
       if (current.current !== id) return;
-      setRefusal(e instanceof ApiError ? { code: e.code, message: e.message, details: e.details } : { message: "Could not start planning.", details: [] });
+      setRefusal(e instanceof ApiError ? { code: e.code, message: e.message, details: e.details, far: farPins(e) } : { message: "Could not start planning.", details: [] });
       if (e instanceof ApiError && e.code === "RUN_IN_PROGRESS") {
         api<PlanningRun[]>(`/api/admin/rounds/${id}/planning-runs`).then((runs) => { if (current.current === id) setRun(runs[0] ?? null); }).catch(handle);
       }
@@ -177,7 +177,7 @@ export default function PlanPage({ onUnauthorized, embedded = false }: { onUnaut
 
   if (rounds === null) return error ? <p role="alert" className="text-red-800">{error}</p> : <p role="status" className="text-slate-500">Loading…</p>;
   if (rounds.length === 0) {
-    return <p className="rounded-xl bg-white p-6 text-slate-600 ring-1 ring-slate-200">No rounds yet. <Link className="font-medium text-brand-700 underline" to="/admin/import">Import an Excel file</Link> first.</p>;
+    return <p className="rounded-xl bg-white p-6 text-slate-600 ring-1 ring-slate-200">No rounds yet. <Link className="font-medium text-brand-700 underline" to="/admin/prepare">Import an Excel file</Link> first.</p>;
   }
 
   const running = run !== null && !isTerminal(run.state);
@@ -254,7 +254,7 @@ export default function PlanPage({ onUnauthorized, embedded = false }: { onUnaut
                 <p id="mode-status" role="status" className="mt-2 text-sm text-slate-600" data-testid="mode-status">{savingMode ? "Saving the distribution mode…" : ""}</p>
               </fieldset>
               <div className="mt-4 space-y-2">
-                <button type="button" className={`${primaryButton} w-full sm:w-auto`} disabled={!canOptimize} onClick={optimize}
+                <button type="button" className={`${primaryButton} w-full sm:w-auto`} disabled={!canOptimize} onClick={() => optimize()}
                   aria-describedby="optimize-why">{running ? "Planning…" : "Optimize routes"}</button>
                 <p id="optimize-why" className="text-sm text-slate-600" data-testid="optimize-why">
                   {reasons.length ? `Optimize is unavailable: ${reasons.join("; ")}.` : "Ready. Optimizing uses road distances from the local routing engine."}
@@ -269,6 +269,7 @@ export default function PlanPage({ onUnauthorized, embedded = false }: { onUnaut
               <p className="font-semibold">Planning was not started{refusal.code ? ` (${refusal.code})` : ""}: {refusal.message}</p>
               {refusal.details.length > 0 && <ul className="mt-1 list-disc pl-5">{refusal.details.map((d) => <li key={d}>{d}</li>)}</ul>}
               {refusal.code && FIX[refusal.code] && <p className="mt-1">{FIX[refusal.code]}</p>}
+              {!!refusal.far?.length && <button type="button" className={`${secondaryButton} mt-2`} disabled={!canOptimize} onClick={() => optimize(refusal.far)}>Plan anyway</button>}
               <p className="mt-1">Nothing was saved{plan ? `; the current plan (version ${plan.version}) is unchanged` : ""}.</p>
             </div>
           )}

@@ -259,6 +259,7 @@ export interface Provenance {
 export interface Plan {
   id: string; round_id: string; version: number; is_current: boolean; input_version: number;
   out_of_date: boolean;           // the saved routes are no longer usable (3B: not set by riders' delivery progress)
+  issued_at: string | null;       // M5: when the round's routes were first issued; null = riders see no route
   progress_since_plan: boolean;   // only riders' delivery progress since the plan; the remaining sequence is valid
   unplanned_pending: string[];    // Pending orders the current plan does not route (e.g. returned from Postponed)
   mode: Mode; created_at: string; run_id: string; superseded_at: string | null; distance_label: string;
@@ -276,6 +277,12 @@ export interface PlanVersion {
   version: number; is_current: boolean; out_of_date: boolean; progress_since_plan: boolean; mode: Mode; created_at: string;
   superseded_at: string | null; total_road_distance_m: number | null; planned_orders: number | null;
 }
+
+/** `POST .../optimize` refused with PINS_FAR_FROM_ROAD (M5): sent back unchanged when the admin plans anyway. */
+export interface FarPin { id: string; version: number; order_code: string; distance_m: number; }
+export const farPins = (e: ApiError) => (e.detail as { far_pins?: FarPin[] } | undefined)?.far_pins ?? [];
+/** A row a partial import left out: its number and the reasons, never its values. */
+export interface SkippedRow { row: number; reasons: string[]; }
 
 export interface Issue { severity: "error" | "warning"; field: string | null; message: string; }
 export interface PreviewRow {

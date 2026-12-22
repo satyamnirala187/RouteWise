@@ -9,7 +9,7 @@ from __future__ import annotations
 import time
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from routewise_api.models import DeliveryRound, Order, Rider, User
 
@@ -51,7 +51,8 @@ def make_world(app, admin, db, *, points=ORDER_POINTS, riders=None, provider=Non
         ("rider_c", "Rider C", "scooter", 4, "warehouse", "last_stop", None),
     ]
     owner = db.scalar(select(User).where(User.username == "admin1"))
-    rnd = DeliveryRound(name="Synthetic planning round", created_by=owner.id)
+    # Issued (M5), so riders see each plan as soon as it is saved; test_prepare_m5.py covers rounds that are not.
+    rnd = DeliveryRound(name="Synthetic planning round", created_by=owner.id, issued_at=func.now())
     db.add(rnd)
     db.flush()
     w.rid = str(rnd.id)

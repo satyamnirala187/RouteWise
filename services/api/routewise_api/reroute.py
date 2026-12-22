@@ -161,7 +161,7 @@ def capture_rider(db: DBSession, round_id: uuid.UUID, rider_id: uuid.UUID, *, lo
     depots = tuple((d.kind, d.lat, d.lng) for d in db.scalars(select(Depot).where(Depot.kind.in_(sorted(used)))
                                                                .order_by(Depot.kind)).all())
     plan = db.scalar(select(RoutePlan).where(RoutePlan.round_id == round_id, RoutePlan.is_current.is_(True))
-                     .execution_options(populate_existing=True))
+                     .execution_options(populate_existing=True)) if rnd.issued_at is not None else None  # M5: not issued = no plan for riders
     eff = effective_route(db, plan, rider_id) if plan is not None else None
     rows = db.execute(
         select(Order).join(Assignment, Assignment.order_id == Order.id)

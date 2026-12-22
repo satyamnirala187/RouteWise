@@ -10,7 +10,7 @@ import {
 test.afterEach(() => hold(false));
 
 const TITLES: Record<string, string> = {
-  Orders: "Prepare the round.", "Round setup": "Round setup", Plan: "Plan routes", Import: "Import orders", "Office & riders": "Office, Warehouse and riders",
+  Orders: "Prepare the round.", "Round setup": "Round setup", Plan: "Plan routes", "Office & riders": "Office, Warehouse and riders",
 };
 /** Click a main-navigation link and wait until that page has rendered. */
 const nav = (page: Page, name: string) => ({
@@ -104,11 +104,10 @@ test("full round: import, mixed fleet from both starts, rider confirmations, sma
   const admin = await Api.of(page);
   await ensureDepots(admin);
 
-  await nav(page, "Import").click();
+  await nav(page, "Orders").click();
   await page.getByLabel("Excel file").setInputFiles(state.phase2.workbook);
-  await page.getByRole("button", { name: "Upload and preview" }).click();
-  await page.getByRole("button", { name: `Save ${state.phase2.orders} orders` }).click();
-  await expect(page).toHaveURL(/\/admin\/prepare$/);
+  await page.getByRole("button", { name: `Import ${state.phase2.orders}`, exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/prepare\?round=/);
   const rid = (await admin.json<{ id: string; name: string }[]>("/api/admin/rounds"))[0].id;
 
   await nav(page, "Round setup").click();
@@ -424,6 +423,7 @@ test("riders see only their own rounds, destinations and deliveries; Home/Custom
   await prepareRound(admin, other, [{ user: "p2_bilal", vehicle: "bike", capacity: 8, start: "warehouse", kind: "custom", at: P.custom_r2 }]);
   const run = await admin.ok<{ id: string }>("POST", `/api/admin/rounds/${rid}/optimize`);
   expect((await waitRun(admin, run.id)).state).toBe("succeeded");
+  await admin.ok("POST", `/api/admin/rounds/${rid}/issue`, { plan_version: 1 });
   const plan = await admin.json<{ routes: { rider: string; stops: { orders: { id: string; order_code: string }[] }[] }[] }>(`/api/admin/rounds/${rid}/plan`);
   const stopsOf = (name: string) => plan.routes.find((r) => r.rider === name)!.stops.flatMap((s) => s.orders);
   const mine = stopsOf("Asha"), theirs = stopsOf("Bilal");
@@ -493,9 +493,9 @@ test("polling stops on navigation, round switching and session expiry; stale res
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-state", /queued|running/);
   await expect.poll(() => polls.length, { timeout: 10_000 }).toBeGreaterThan(1);
 
-  // Navigation away: no further polling.
-  await nav(page, "Orders").click();
-  await expect(page.getByRole("heading", { name: "Prepare the round.", exact: true })).toBeVisible();
+  // Navigation away: no further polling. (Prepare follows a running plan itself since M5, so leave for History.)
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "History", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/history/);
   let t = Date.now();
   await page.waitForTimeout(3500);
   expect(pollsSince(t)).toBe(0);

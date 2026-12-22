@@ -21,7 +21,11 @@ export function useRounds(onError: (e: unknown) => void) {
   const select = useCallback((id: string) => {
     setParams((p) => { const next = new URLSearchParams(p); next.set("round", id); return next; });
   }, [setParams]);
-  return { rounds, roundId, select };
+  /** Read the rounds again and show this one (a round that was just imported). */
+  const reload = useCallback(async (id: string) => {
+    try { setRounds(await api<RoundSummary[]>("/api/admin/rounds")); select(id); } catch (e) { onError(e); }
+  }, [select, onError]);
+  return { rounds, roundId, select, reload };
 }
 
 /** One error policy for admin and rider pages: 401 ends the session; aborted requests are

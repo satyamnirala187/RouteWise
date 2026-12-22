@@ -5,6 +5,7 @@ No response here carries Home/Custom destination coordinates; routes name the de
 
 from __future__ import annotations
 
+import math
 import uuid
 from datetime import datetime
 from typing import Annotated, Literal
@@ -31,9 +32,19 @@ from ..models import (
 )
 from .. import stop_groups
 from ..orders import readiness_blockers
-from ..planning import PlanningRefused, PlanningService, capture, expire_overdue, fingerprint, plan_validity, prepare
+from ..planning import (
+    VEHICLE_PROFILE,
+    PlanningRefused,
+    PlanningService,
+    capture,
+    expire_overdue,
+    fingerprint,
+    plan_validity,
+    prepare,
+)
 from ..rider_routes import awaiting_recalculation, effective_routes, revision_view
 from ..riders import bump_round_input, configuration_blockers, lock_depots_shared, lock_round
+from ..routing.domain import Location
 from ..routing.matrix.base import ProviderError
 from .admin import admin_order_view
 
@@ -52,6 +63,12 @@ def _refuse(exc: PlanningRefused):
 
 def _err(code: int, key: str, message: str, details: list | None = None):
     raise HTTPException(code, {"code": key, "message": message, "details": details or []})
+
+
+def _no_engine():
+    _err(503, "ROUTING_ENGINE_UNAVAILABLE",
+         "The local road-routing data is not available on this server (build the Valhalla tiles). "
+         "No plan can be made without real road distances.")
 
 
 # ------------------------------------------------------------------ mode, locks, priority
@@ -210,19 +227,34 @@ def run_view(run: PlanningRun, plan_version: int | None = None) -> dict:
     }
 
 
+class OptimizeIn(BaseModel):
+    # Far pins the admin was shown and accepted, as they were then (id and version).
+    confirmed_far_pins: Annotated[list[BulkOrder], Field(max_length=MAX_BULK)] = []
+
+
+def _far_pins(provider, orders, vehicles: set[str], limit_m: int) -> list[dict]:
+    """Pending orders whose pin is over `limit_m` from the nearest road a rider's vehicle may use (the worst case
+    when the round has both). That last stretch is in no planned distance. A pin with no road at all is
+    left to the matrix, which refuses it."""
+    pending = [o for o in orders if o.status == "Pending"]
+    points = [Location(str(o.id), "", o.lat, o.lng) for o in pending]
+    snaps = [provider.snap_distances_m(points, VEHICLE_PROFILE[v]) for v in sorted(vehicles)]
+    worst = {o.id: max((s[str(o.id)] or 0 for s in snaps), default=0) for o in pending}
+    return [{"id": str(o.id), "version": o.version, "order_code": o.order_code, "distance_m": math.ceil(worst[o.id])}
+            for o in sorted(pending, key=lambda o: o.order_code) if worst[o.id] > limit_m]
+
+
 @router.post("/rounds/{round_id}/optimize", status_code=status.HTTP_202_ACCEPTED)
-def optimize(round_id: uuid.UUID, request: Request, current: CurrentUser = Depends(require_admin),
+def optimize(round_id: uuid.UUID, request: Request, body: OptimizeIn = OptimizeIn(), current: CurrentUser = Depends(require_admin),
              db: DBSession = Depends(get_db, scope="function"), settings: Settings = Depends(get_settings),
              now: datetime = Depends(get_now)) -> dict:
     """Validate everything, snapshot the input and queue a background run. Invalid input is
     refused here, before any work is scheduled."""
     service = planning_service(request)
     try:
-        service.provider()
+        provider = service.provider()
     except ProviderError:
-        _err(503, "ROUTING_ENGINE_UNAVAILABLE",
-             "The local road-routing data is not available on this server (build the Valhalla tiles). "
-             "No plan can be made without real road distances.")
+        _no_engine()
     lock_depots_shared(db)
     rnd = lock_round(db, round_id)
     if rnd is None:
@@ -243,6 +275,16 @@ def optimize(round_id: uuid.UUID, request: Request, current: CurrentUser = Depen
         prepared = prepare(snap, settings)
     except PlanningRefused as exc:
         _refuse(exc)
+    try:
+        far = _far_pins(provider, orders, {r.vehicle for r in snap.riders}, settings.planning.max_snap_m)
+    except ProviderError:
+        _no_engine()
+    accepted = {(str(o.id), o.version) for o in body.confirmed_far_pins}
+    if any((p["id"], p["version"]) not in accepted for p in far):
+        raise HTTPException(409, {
+            "code": "PINS_FAR_FROM_ROAD", "far_pins": far,
+            "message": f"These pins are more than {settings.planning.max_snap_m} m from the nearest road.",
+            "details": [f"{p['order_code']}: {p['distance_m']} m" for p in far]})
     if not service.try_reserve():
         _err(503, "PLANNING_BUSY", "The planner is busy with other rounds; try again in a moment.")
     try:
@@ -345,7 +387,8 @@ def plan_view(db: DBSession, plan: RoutePlan, rnd: DeliveryRound) -> dict:
          "to_rider": names.get(uuid.UUID(c["to_rider_id"]))} for c in summary.get("ownership_changes", [])]
     return {
         "id": str(plan.id), "round_id": str(plan.round_id), "version": plan.version, "is_current": plan.is_current,
-        **plan_validity(plan, rnd), "unplanned_pending": unplanned, "input_version": plan.input_version,
+        **plan_validity(plan, rnd), "issued_at": rnd.issued_at.isoformat() if rnd.issued_at else None,
+        "unplanned_pending": unplanned, "input_version": plan.input_version,
         "mode": plan.mode, "created_at": plan.created_at.isoformat(), "run_id": str(plan.run_id),
         "superseded_at": plan.superseded_at.isoformat() if plan.superseded_at else None,
         "distance_label": plan.distance_label, "provenance": plan.provenance, "warnings": plan.warnings,
@@ -386,6 +429,30 @@ def current_plan(round_id: uuid.UUID, db: DBSession = Depends(get_db, scope="fun
     if plan is None:
         _err(404, "NO_PLAN", "This round has no plan yet.")
     return plan_view(db, plan, rnd)
+
+
+class IssueIn(BaseModel):
+    plan_version: StrictInt  # the plan the admin was shown
+
+
+@router.post("/rounds/{round_id}/issue")
+def issue_routes(round_id: uuid.UUID, body: IssueIn, db: DBSession = Depends(get_db, scope="function"),
+                 now: datetime = Depends(get_now)) -> dict:
+    """Show the round's routes to its riders. Done once per round: a repeat changes nothing, and every
+    later plan is live as soon as it is saved. The round lock serialises this with plan commits."""
+    rnd = lock_round(db, round_id)
+    if rnd is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Round not found")
+    if rnd.issued_at is None:
+        plan = db.scalar(select(RoutePlan).where(RoutePlan.round_id == round_id, RoutePlan.is_current.is_(True)))
+        if plan is None:
+            _err(409, "NO_PLAN", "This round has no plan yet.")
+        if plan.version != body.plan_version:
+            _err(409, "PLAN_CHANGED", "A newer plan was made. Review it, then issue the routes.")
+        if plan_validity(plan, rnd)["out_of_date"]:
+            _err(409, "PLAN_OUT_OF_DATE", "The round changed after this plan. Re-plan, then issue the routes.")
+        rnd.issued_at = now
+    return {"ok": True}
 
 
 @router.get("/rounds/{round_id}/plans")

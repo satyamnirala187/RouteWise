@@ -6,7 +6,7 @@ recorded real local-Valhalla matrices (planning_world.py)."""
 import logging
 import uuid
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from routewise_api.models import Assignment, DeliveryRound, Order, PlanOrder, User
 
@@ -137,7 +137,7 @@ def test_no_plan_yet_and_assigned_orders_without_a_plan(app, admin, db, world):
     assert view["plan"] is None and view["sequence"] == [] and all_items(view) == []
     # A round with orders assigned but no plan at all (as in Phase 1 data): listed, not sequenced.
     owner = db.scalar(select(User).where(User.username == "admin1"))
-    rnd = DeliveryRound(name="Assigned without a plan", created_by=owner.id)
+    rnd = DeliveryRound(name="Assigned without a plan", created_by=owner.id, issued_at=func.now())
     db.add(rnd)
     db.flush()
     codes = add_orders(db, rnd.id, ["kirori_mal", "hansraj"], start=50)

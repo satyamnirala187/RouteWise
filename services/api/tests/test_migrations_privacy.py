@@ -26,7 +26,7 @@ def test_migrations_upgrade_downgrade_upgrade_and_match_models(db_url):
     with eng.connect() as conn:
         diff = compare_metadata(MigrationContext.configure(conn, opts={"compare_type": True}), Base.metadata)
         assert diff == [], diff
-        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0006"
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0007"
         checks = {r[0] for r in conn.execute(text("SELECT conname FROM pg_constraint WHERE contype = 'c'"))}
         assert {"ck_orders_status", "ck_users_role", "ck_orders_resolved_has_coords"} <= checks
     command.downgrade(cfg, "base")
@@ -34,6 +34,34 @@ def test_migrations_upgrade_downgrade_upgrade_and_match_models(db_url):
     command.upgrade(cfg, "head")
     assert set(inspect(eng).get_table_names()) == EXPECTED_TABLES
     eng.dispose()
+
+
+def test_0007_backfills_planned_rounds_as_issued_and_leaves_the_others(db_url):
+    reset_schema(db_url)
+    cfg = alembic_config(db_url)
+    command.upgrade(cfg, "0006")
+    eng = create_engine(db_url)
+    with eng.begin() as conn:
+        conn.execute(text("""
+            INSERT INTO users (id, username, role, password_hash) VALUES ('00000000-0000-0000-0000-000000000001', 'a', 'admin', 'x');
+            INSERT INTO delivery_rounds (id, name, created_by) SELECT ('00000000-0000-0000-0000-00000000001' || n)::uuid, 'r' || n,
+                '00000000-0000-0000-0000-000000000001' FROM generate_series(1, 2) n;
+            INSERT INTO planning_runs (id, round_id, state, requested_by, requested_at, input_version, input_fingerprint, mode)
+                SELECT ('00000000-0000-0000-0000-00000000002' || n)::uuid, '00000000-0000-0000-0000-000000000011', 'succeeded',
+                '00000000-0000-0000-0000-000000000001', now(), 1, 'x', 'smart' FROM generate_series(1, 2) n;
+            INSERT INTO route_plans (id, round_id, version, run_id, is_current, mode, input_version, input_fingerprint, route_version,
+                distance_label, provenance, warnings, summary, created_by, created_at)
+                SELECT ('00000000-0000-0000-0000-00000000003' || n)::uuid, '00000000-0000-0000-0000-000000000011', n,
+                ('00000000-0000-0000-0000-00000000002' || n)::uuid, n = 2, 'smart', 1, 'x', 1, 'x', '{}', '[]', '{}',
+                '00000000-0000-0000-0000-000000000001', ('2026-12-0' || n || ' 09:00+00')::timestamptz FROM generate_series(1, 2) n
+        """))
+    command.upgrade(cfg, "head")
+    with eng.connect() as conn:
+        issued = dict(conn.execute(text("SELECT name, to_char(issued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') FROM delivery_rounds")).all())
+    eng.dispose()
+    reset_schema(db_url)
+    command.upgrade(cfg, "head")   # the session's schema again, empty
+    assert issued == {"r1": "2026-12-01 09:00", "r2": None}   # the first plan's time; a round never planned stays unissued
 
 
 SECRETS = ["Test Customer Privacy", "00000077777", "Privacy Product", "Use the side door"]

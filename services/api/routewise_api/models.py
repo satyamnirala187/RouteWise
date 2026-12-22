@@ -149,6 +149,9 @@ class DeliveryRound(Base):
     input_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
     route_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
     mode: Mapped[str] = mapped_column(String(16), nullable=False, server_default=text("'smart'"))
+    # M5: when the admin first issued the round's routes. NULL: riders see their setup, but no order and no
+    # route. Never cleared, so every later plan of an issued round is live at once.
+    issued_at: Mapped[datetime | None] = _ts(nullable=True)
 
 
 class Depot(Base):

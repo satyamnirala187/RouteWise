@@ -50,7 +50,7 @@ cd services/api && .venv/bin/uvicorn --factory routewise_api.main:get_app --host
 cd apps/web && npx vite                     # http://localhost:5173 (proxies /api to :8000)
 ```
 
-Open http://localhost:5173 and sign in. Admins land on **Orders**; the menu also has **Round setup**, **Plan**, **Import** and **Office & riders**. The selected round travels in the URL (`?round=`), never in browser storage. Riders land on **My deliveries**, one round at a time (`?round=`): the destination card for that round (choose, save, then confirm), then their own deliveries in the saved route order with Call and Navigate links (3A) and their own status changes (3B).
+Open http://localhost:5173 and sign in. Admins land on **Prepare** (import, fix, plan and issue on one page); the menu also has **Live** and **History**. The selected round travels in the URL (`?round=`), never in browser storage. Riders land on **My deliveries**, one round at a time (`?round=`): the destination card for that round (choose, save, then confirm), then their own deliveries in the saved route order with Call and Navigate links (3A) and their own status changes (3B).
 
 A plan needs the local Valhalla tiles (step 2b above). Without them, Optimize reports `ROUTING_ENGINE_UNAVAILABLE`; there is no fallback.
 
@@ -89,6 +89,14 @@ Every mutation needs the session's CSRF token.
 
 The confirmation rules are in `services/api/routewise_api/riders.py` and [the step 2A report](phase2/STEP-2A-REPORT.md).
 
+## Partial import (M5)
+
+| Endpoint (admin) | Purpose |
+|---|---|
+| `POST /api/admin/imports/{id}/commit` | Optional body `{"partial": true}`: import the valid rows and skip the others. Without it any invalid row refuses the whole file |
+| `GET /api/admin/rounds/{id}/skipped-rows` | The skipped rows still to fix: row number and reasons, never the row's values |
+| `POST /api/admin/rounds/{id}/skipped-rows/{row}` | Add the corrected row as an order of the round. Once per row; a repeat is 404 |
+
 ## Planning (step 2B API; screens since 2C)
 
 | Endpoint (admin) | Purpose |
@@ -96,7 +104,8 @@ The confirmation rules are in `services/api/routewise_api/riders.py` and [the st
 | `PUT /api/admin/rounds/{id}/mode` | `equal`, `smart` (default) or `manual` |
 | `PUT /api/admin/orders/{id}/lock`, `POST /api/admin/rounds/{id}/locks` | Owner lock for one order, or all-or-nothing for many (manual assignment); `rider_id: null` clears |
 | `PUT /api/admin/orders/{id}/priority` | First delivery (Pending orders only) |
-| `POST /api/admin/rounds/{id}/optimize` | Validate, snapshot and queue a run → 202 with the run; coded 409/422/503 otherwise |
+| `POST /api/admin/rounds/{id}/optimize` | Validate, snapshot and queue a run → 202 with the run; coded 409/422/503 otherwise. Optional body `{"confirmed_far_pins": [{"id", "version"}]}` (M5): a Pending order's pin more than 200 m (`PlanningLimits.max_snap_m`) from its nearest road is refused with 409 `PINS_FAR_FROM_ROAD` and `far_pins` until the admin sends those pins back |
+| `POST /api/admin/rounds/{id}/issue` | M5: body `{"plan_version": n}`. Shows the round's routes to its riders (`delivery_rounds.issued_at`, migration 0007). Once per round; later plans are live at once. 409 `NO_PLAN`, `PLAN_CHANGED` or `PLAN_OUT_OF_DATE`. Until then riders see their own setup only: no order, no route, no reroute |
 | `GET /api/admin/planning-runs/{run_id}`, `GET /api/admin/rounds/{id}/planning-runs` | Run state, error code/details, timings |
 | `GET /api/admin/rounds/{id}/plan`, `…/plans`, `…/plans/{version}` | Current plan (with `out_of_date`), history, a past version |
 

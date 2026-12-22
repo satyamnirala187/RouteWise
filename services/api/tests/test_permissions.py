@@ -4,7 +4,7 @@ import re
 import uuid
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from routewise_api.models import Assignment, DeliveryRound, Order, Rider, User
 
@@ -74,7 +74,7 @@ def two_riders_with_orders(app, db):
     a = make_user(app, "rider_a", "rider", rider_name="Rider A")
     b = make_user(app, "rider_b", "rider", rider_name="Rider B")
     owner = make_user(app, "admin_x", "admin")
-    rnd = DeliveryRound(name="t", created_by=owner.id)
+    rnd = DeliveryRound(name="t", created_by=owner.id, issued_at=func.now())
     db.add(rnd)
     db.flush()
     orders = {}
