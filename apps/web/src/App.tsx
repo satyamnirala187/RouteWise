@@ -4,6 +4,7 @@ import { loadSession, logout, type SessionInfo } from "./api";
 import AdminShell from "./components/AdminShell";
 import Shell from "./components/Shell";
 import ConnectPage from "./pages/ConnectPage";
+import HistoryPage from "./pages/HistoryPage";
 import ImportPage from "./pages/ImportPage";
 import LoginPage from "./pages/LoginPage";
 import OrdersPage from "./pages/OrdersPage";
@@ -13,7 +14,7 @@ import RoundSetupPage from "./pages/RoundSetupPage";
 import SettingsPage from "./pages/SettingsPage";
 import { PageHeader } from "./ui/primitives";
 
-// M1 placeholders: the pages arrive in M3 (Live) and M2 (History). No data, no mock content.
+// M1 placeholder: Live arrives in M3. No data, no mock content.
 const Soon = ({ eyebrow, title }: { eyebrow: string; title: string }) => <PageHeader eyebrow={eyebrow} title={title} subtitle="Not available yet." />;
 // The old /admin address keeps working and keeps the selected round.
 function ToPrepare() { const { search } = useLocation(); return <Navigate to={{ pathname: "/admin/prepare", search }} replace />; }
@@ -70,7 +71,7 @@ export default function App() {
         <Route index element={<ToPrepare />} />
         <Route path="prepare" element={<OrdersPage onUnauthorized={onSignedOut} />} />
         <Route path="live" element={<Soon eyebrow="Today's round" title="Live round." />} />
-        <Route path="history" element={<Soon eyebrow="Last 15 rounds" title="History." />} />
+        <Route path="history" element={<HistoryPage onUnauthorized={onSignedOut} />} />
         <Route path="round" element={<RoundSetupPage onUnauthorized={onSignedOut} />} />
         <Route path="plan" element={<PlanPage onUnauthorized={onSignedOut} />} />
         <Route path="settings" element={<SettingsPage onUnauthorized={onSignedOut} />} />

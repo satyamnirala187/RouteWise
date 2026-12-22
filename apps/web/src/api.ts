@@ -160,6 +160,9 @@ export interface StopGroupOverview {
   suggestions: { orders: (StopGroupOrderRef & { stop_group: string | null })[] }[];
 }
 
+export interface HistoryRound { id: string; label: string; orders: number; completed: number; }
+export interface HistoryDelivery { id: string; time: string | null; customer: string; rider: string | null; status: Status; }
+export interface HistoryDetail { round: HistoryRound; truncated: boolean; rows: HistoryDelivery[]; }
 export interface RoundSummary { id: string; name: string; created_at: string; orders: number; needs_pin: number; }
 export interface ConfigurationBlocker { code: string; reason: string; rider_id?: string; rider?: string; }
 export type Mode = "equal" | "smart" | "manual";
