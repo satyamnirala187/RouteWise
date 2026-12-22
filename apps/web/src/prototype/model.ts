@@ -54,15 +54,15 @@ export function readiness(s: ProtoState): Check[] {
   const planStatus: Check["status"] = s.plan.state === "issued" ? "done" : s.plan.state === "out_of_date" ? "blocked"
     : s.plan.state === "ready" ? (unconfirmedSnaps(s) > 0 ? "warning" : "pending") : "pending";
   const planDetail = { none: planBlockers(s) ? "Waiting on the items above." : "Ready to generate.",
-    ready: unconfirmedSnaps(s) ? `${unconfirmedSnaps(s)} pin snap(s) over ${SNAP_CONFIRM_M} m need your confirmation.` : "Generated. Issue it to riders.",
-    issued: "Issued to riders.", out_of_date: s.plan.note ?? "Something changed after it was issued." }[s.plan.state];
+    ready: unconfirmedSnaps(s) ? `${unconfirmedSnaps(s)} pin(s) to confirm.` : "Ready to issue.",
+    issued: "Issued.", out_of_date: s.plan.note ?? "Changed after issuing." }[s.plan.state];
   return [
     { id: "orders", label: "Orders valid", status: ob ? "blocked" : "done", tab: "orders",
-      detail: ob ? `${ob} order(s) need a fix before planning.` : `All ${s.orders.length} orders have a valid pin.${warningCount(s) ? ` ${warningCount(s)} warning(s) to check.` : ""}` },
+      detail: ob ? `${ob} to fix.` : `${s.orders.length} orders${warningCount(s) ? `, ${warningCount(s)} warning(s)` : ""}.` },
     { id: "riders", label: "Riders ready", status: ab ? "blocked" : "done", tab: "riders",
-      detail: ab ? `${ab} of ${ps.length} riders cannot take part yet (invited or deactivated).` : `${ps.length} riders have active accounts.` },
+      detail: ab ? `${ab} of ${ps.length} not ready.` : `${ps.length} riders.` },
     { id: "destinations", label: "Destinations confirmed", status: un ? "blocked" : ab ? "pending" : "done", tab: "riders",
-      detail: un ? `${un} rider(s) have not confirmed their destination.` : ab ? "Waiting for rider accounts." : "Every participating rider has confirmed." },
+      detail: un ? `${un} not confirmed.` : ab ? "Waiting for riders." : "All confirmed." },
     { id: "plan", label: "Plan generated and issued", status: planStatus, tab: "plan", detail: planDetail },
   ];
 }

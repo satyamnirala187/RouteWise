@@ -50,11 +50,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("deactivate-dialog"); await page.screenshot({ path: `${out}/riders-deactivate-confirm-${size}.png` });
   // rider sample
   await page.goto(`${base}/prototype/rider`);
-  await page.getByRole("heading", { name: "Where do I go next?" }).waitFor();
+  await page.getByRole("heading", { name: "Next stop" }).waitFor();
   await check("rider");
   await page.screenshot({ path: `${out}/rider-sample-${size}.png`, fullPage: true });
   if (size === "mobile") {
     // update banner: the last control on the page must stay above the banner at scroll end
+    await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));   // a long route: the page must scroll for the banner to matter
     await page.getByTestId("show-banner").check();
     const covered = () => page.evaluate(() => {
       window.scrollTo(0, document.body.scrollHeight);

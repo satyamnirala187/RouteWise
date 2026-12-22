@@ -5,7 +5,7 @@ import { STATUSES, type Status } from "../api";
 import { inputClass, primaryButton, secondaryButton } from "../components/ui";
 import type { Ctx } from "./ctx";
 import { assignOrders, filterOrders, fixItem, groupOrders, patchOrder, type POrder } from "./model";
-import { Dialog, More, ProtoNote } from "./parts";
+import { Dialog, More } from "./parts";
 
 export default function Orders({ s, update }: Ctx) {
   const [query, setQuery] = useState(""), [status, setStatus] = useState<Status | "All">("All");
@@ -22,7 +22,7 @@ export default function Orders({ s, update }: Ctx) {
     <li key={f.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center" data-testid="fix-item">
       <p className="min-w-0 flex-1"><span className="block text-base font-medium">Row {f.row} · {f.name}</span><span className="block text-slate-600">{f.message}</span></p>
       <button type="button" className={secondaryButton} aria-label={`${f.imported ? "Mark fixed" : "Add corrected row"}: row ${f.row}`}
-        onClick={() => update((x) => fixItem(x, f.id), `Row ${f.row} ${f.imported ? "fixed" : "added as an order"} (prototype).`)}>{f.imported ? "Mark fixed" : "Add corrected row"}</button>
+        onClick={() => update((x) => fixItem(x, f.id), `Row ${f.row} ${f.imported ? "fixed" : "added as an order"}.`)}>{f.imported ? "Mark fixed" : "Add corrected row"}</button>
     </li>
   );
 
@@ -32,7 +32,6 @@ export default function Orders({ s, update }: Ctx) {
       {errors.length > 0 ? (
         <section aria-labelledby="fix-title" data-testid="fix-queue" className="space-y-2">
           <h2 id="fix-title" className="text-2xl font-semibold leading-snug">{errors.length} order{errors.length > 1 ? "s" : ""} need{errors.length > 1 ? "" : "s"} fixing.</h2>
-          <p className="text-slate-600">{s.totalRows - errors.filter((e) => !e.imported).length} of {s.totalRows} rows from {s.fileName} were imported. Fix the rest here; nothing else waits on them.</p>
           <ul className="divide-y divide-slate-200 border-y border-slate-200">{errors.map(fix)}</ul>
         </section>
       ) : <p role="status" className="text-2xl font-semibold leading-snug">No orders need fixing.</p>}
@@ -43,12 +42,12 @@ export default function Orders({ s, update }: Ctx) {
         <div className="space-y-4">
           {pair && (
             <p className="flex flex-wrap items-center gap-x-3 text-slate-700" data-testid="group-suggestion">
-              <span><b>{pair.a.code}</b> and <b>{pair.b.code}</b> share the same pin.</span>
+              <span><b>{pair.a.code}</b> and <b>{pair.b.code}</b> share a pin.</span>
               <button type="button" className="min-h-11 font-semibold text-brand-700 underline" onClick={() => update((x) => groupOrders(x, pair.a.id, pair.b.id), `${pair.a.code} and ${pair.b.code} grouped as one stop.`)}>Group as one stop</button>
             </p>
           )}
           <div className="flex flex-wrap items-end gap-3">
-            <label className="min-w-40 flex-1 text-sm font-medium">Search<input type="search" className={inputClass} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Code, name or product" /></label>
+            <label className="min-w-40 flex-1 text-sm font-medium">Search<input type="search" className={inputClass} value={query} onChange={(e) => setQuery(e.target.value)} /></label>
             <label className="text-sm font-medium">Status
               <select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value as Status | "All")}><option value="All">All</option>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select></label>
             <button type="button" className="min-h-11 rounded-md px-3 font-medium text-slate-700 hover:bg-slate-100" aria-pressed={selecting}
@@ -60,10 +59,10 @@ export default function Orders({ s, update }: Ctx) {
               <label className="text-sm font-medium">Assign to
                 <select className={`${inputClass} min-w-40`} value={rider} onChange={(e) => setRider(e.target.value)}><option value="">Choose a rider</option>{assignable.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
               <button type="button" className={primaryButton} disabled={!rider}
-                onClick={() => { update((x) => assignOrders(x, picked, rider), `${picked.length} order(s) assigned to ${riderName(rider)} (prototype).`); setPicked([]); setSelecting(false); }}>Assign</button>
+                onClick={() => { update((x) => assignOrders(x, picked, rider), `${picked.length} order(s) assigned to ${riderName(rider)}.`); setPicked([]); setSelecting(false); }}>Assign</button>
             </div>
           )}
-          {shown.length === 0 ? <p className="text-slate-600">No orders match. Clear the search or filter.</p> : (
+          {shown.length === 0 ? <p className="text-slate-600">No orders match.</p> : (
             <ul className="divide-y divide-slate-200 border-y border-slate-200" data-testid="orders-list">
               {shown.map((o) => (
                 <li key={o.id} className="flex min-h-16 items-center gap-2 py-1">
@@ -79,8 +78,7 @@ export default function Orders({ s, update }: Ctx) {
           )}
         </div>
       </More>
-      <ProtoNote>Fixing, assigning and grouping are simulated. Today an import with any error is rejected as a whole; partial success is a proposed change.</ProtoNote>
-      <EditDrawer order={editing} onClose={() => setEditing(null)} onSave={(id, p) => { update((x) => patchOrder(x, id, p), `${editing?.code} saved (prototype).`); setEditing(null); }} />
+      <EditDrawer order={editing} onClose={() => setEditing(null)} onSave={(id, p) => { update((x) => patchOrder(x, id, p), `${editing?.code} saved.`); setEditing(null); }} />
     </div>
   );
 }

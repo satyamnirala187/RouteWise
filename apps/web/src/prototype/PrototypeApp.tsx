@@ -33,7 +33,7 @@ function ProtoStrip({ children }: { children?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 border-b border-slate-200 bg-slate-100 px-4 py-1 text-xs text-slate-600" data-testid="proto-strip">
       <b className="rounded border border-slate-400 px-1.5 py-0.5 font-semibold uppercase tracking-wide text-slate-700">Prototype</b>
-      <span className="mr-auto">Synthetic data · nothing is saved or sent</span>{children}
+      <span className="mr-auto">Synthetic data</span>{children}
     </div>
   );
 }
@@ -62,9 +62,9 @@ function Workspace({ s, setS }: { s: ProtoState; setS: (f: ProtoState | ((x: Pro
   const showPrimary = !(next.kind === "go" && next.tab === here);   // never offer "open this screen" on that screen
   const primary = () => {
     if (next.kind === "generate" || next.kind === "reoptimize") {
-      update((x) => generatePlan(next.kind === "reoptimize" ? { ...x, plan: { ...x.plan, state: "none" } } : x), "Plan generated (prototype). Review it, then issue it.");
+      update((x) => generatePlan(next.kind === "reoptimize" ? { ...x, plan: { ...x.plan, state: "none" } } : x), "Plan generated.");
       go("plan");
-    } else if (next.kind === "issue") update(issuePlan, "Plan issued to riders (prototype). Nothing was sent."), go("live");
+    } else if (next.kind === "issue") update(issuePlan, "Plan issued."), go("live");
     else go(next.tab);
   };
   const pick = (id: ScenarioId) => { setS(scenario(id)); setAnnounce(`Scenario: ${SCENARIOS.find((x) => x.id === id)?.label}.`); };
@@ -108,7 +108,7 @@ function Workspace({ s, setS }: { s: ProtoState; setS: (f: ProtoState | ((x: Pro
 
       <p role="status" aria-live="polite" className="sr-only" data-testid="announce">{announce}</p>
       {announce && <p data-testid="toast" className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-fit max-w-[calc(100vw-2rem)] rounded-md bg-slate-900 px-3 py-2 text-sm text-white shadow md:bottom-4 md:max-w-md" aria-hidden="true">{announce}</p>}
-      <RenameDialog open={renaming} name={s.roundName} onClose={() => setRenaming(false)} onSave={(n) => { update((x) => renameRound(x, n), "Round renamed (prototype)."); setRenaming(false); }} />
+      <RenameDialog open={renaming} name={s.roundName} onClose={() => setRenaming(false)} onSave={(n) => { update((x) => renameRound(x, n), "Round renamed."); setRenaming(false); }} />
     </div>
   );
 }

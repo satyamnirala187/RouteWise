@@ -5,7 +5,7 @@ import { inputClass, primaryButton, secondaryButton } from "../components/ui";
 import type { Vehicle } from "../api";
 import type { Ctx } from "./ctx";
 import { inviteRider, patchRider, pendingOf, riderStatus, type PRider, type ProtoState } from "./model";
-import { ConfirmDialog, Dialog, More, MoreMenu, ProtoNote } from "./parts";
+import { ConfirmDialog, Dialog, More, MoreMenu } from "./parts";
 
 const TEXT = { ok: "text-emerald-800", warn: "text-amber-900", bad: "text-red-800" } as const;
 type Pending = { kind: "reset" | "deactivate"; rider: PRider } | null;
@@ -20,11 +20,11 @@ export default function Riders({ s, update }: Ctx) {
   const confirm = () => {
     if (!pending) return;
     const { kind, rider } = pending;
-    if (kind === "reset") update((x) => x, `Prototype only: no password was generated or sent to ${rider.name}.`);
+    if (kind === "reset") update((x) => x, `Password reset for ${rider.name}.`);
     else update((x: ProtoState) => {
       const y = patchRider(x, rider.id, { account: "deactivated", inRound: false });
       return x.plan.state === "issued" ? { ...y, plan: { ...y.plan, state: "out_of_date", note: `${rider.name} was deactivated after the plan was issued.` } } : y;
-    }, `Prototype only: ${rider.name} is shown as deactivated. No account was changed.`);
+    }, `${rider.name} deactivated.`);
     close();
   };
   const pend = pending ? pendingOf(s, pending.rider.id) : 0;
@@ -54,19 +54,16 @@ export default function Riders({ s, update }: Ctx) {
           <ul data-testid="deactivated-list" className="divide-y divide-slate-200">{gone.map((r) => <li key={r.id} className="py-2 text-slate-600">{r.name} · {r.username}</li>)}</ul>
         </More>
       )}
-      <ProtoNote>Today rider accounts are created, reset and deactivated with the command-line tool. These controls only change this prototype.</ProtoNote>
 
-      <ConfirmDialog open={pending?.kind === "reset"} title={`Reset password for ${pending?.rider.name ?? ""}?`} confirmLabel="Reset password (prototype)" onConfirm={confirm} onClose={close}>
-        <p>A one-time password would be shown to you once, and {pending?.rider.name}'s current sessions would end.</p>
-        <p><b>Prototype:</b> nothing is generated, shown or sent.</p>
+      <ConfirmDialog open={pending?.kind === "reset"} title={`Reset password for ${pending?.rider.name ?? ""}?`} confirmLabel="Reset password" onConfirm={confirm} onClose={close}>
+        <p>{pending?.rider.name} will be signed out and given a one-time password.</p>
       </ConfirmDialog>
-      <ConfirmDialog open={pending?.kind === "deactivate"} danger title={`Deactivate ${pending?.rider.name ?? ""}?`} confirmLabel="Deactivate (prototype)" onConfirm={confirm} onClose={close}>
+      <ConfirmDialog open={pending?.kind === "deactivate"} danger title={`Deactivate ${pending?.rider.name ?? ""}?`} confirmLabel="Deactivate" onConfirm={confirm} onClose={close}>
         <p>{pending?.rider.name} holds <b>{pend} Pending order{pend === 1 ? "" : "s"}</b> in this round.</p>
-        <ul className="list-disc pl-5"><li>Their sessions would end and they could not sign in.</li><li>They would leave this round.</li>{s.plan.state === "issued" && <li>The issued plan would be marked out of date.</li>}</ul>
-        <p><b>Prototype:</b> only this screen changes; no account is touched.</p>
+        <p>They will be signed out and leave this round.{s.plan.state === "issued" && " The issued plan will be out of date."}</p>
       </ConfirmDialog>
       <InviteDialog open={inviting} onClose={() => setInviting(false)} s={s} onInvite={(n, u, v) => {
-        update((x) => inviteRider(x, n, u, v), `Prototype only: ${n} is shown as invited. No invitation was sent.`); setInviting(false);
+        update((x) => inviteRider(x, n, u, v), `${n} invited.`); setInviting(false);
       }} />
     </div>
   );
@@ -90,8 +87,7 @@ function InviteDialog({ open, onClose, onInvite, s }: { open: boolean; onClose: 
         <label className="block text-sm font-medium">Default vehicle
           <select className={inputClass} value={vehicle} onChange={(e) => setVehicle(e.target.value as Vehicle)}><option value="scooter">Scooter</option><option value="bike">Motorbike</option></select></label>
         {err && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{err}</p>}
-        <p className="text-xs text-slate-700"><b>Prototype:</b> no invitation or password is created or sent.</p>
-        <div className="flex flex-wrap justify-end gap-2"><button type="button" onClick={onClose} className={secondaryButton}>Cancel</button><button className={primaryButton}>Invite (prototype)</button></div>
+        <div className="flex flex-wrap justify-end gap-2"><button type="button" onClick={onClose} className={secondaryButton}>Cancel</button><button className={primaryButton}>Invite</button></div>
       </form>
     </Dialog>
   );

@@ -76,6 +76,7 @@ describe("prototype workspace", () => {
     for (const [name, heading] of [["Orders", "Orders"], ["Riders", "Riders"], ["Plan", "Plan"], ["Live", "Live"]] as const) {
       fireEvent.click(within(screen.getAllByRole("navigation", { name: "Workspace" })[0]).getByRole("link", { name }));
       expect(screen.getByRole("heading", { name: heading, level: 1 })).toBeTruthy();
+      expect(screen.getByRole("main").textContent).not.toMatch(/prototype|simulated|synthetic|today /i);   // no explainer notes in page content
     }
   });
 
@@ -121,10 +122,10 @@ describe("prototype workspace", () => {
     expect(screen.getAllByTestId("rider-row")[0].textContent).toContain("Ready");
     fireEvent.click(screen.getByRole("button", { name: "More actions for Asha" }));
     fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
-    fireEvent.click(screen.getByRole("button", { name: "Deactivate (prototype)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
     expect(screen.queryByText("Asha", { selector: "[data-testid=rider-row] p" })).toBeNull();   // moved out of the main list
     expect(screen.getByTestId("deactivated-list").textContent).toContain("Asha");
-    expect(screen.getByTestId("announce").textContent).toContain("No account was changed");
+    expect(screen.getByTestId("announce").textContent).toContain("Asha deactivated");
   });
 
   it("shows the fix queue first and shows bulk assignment only after something is selected", () => {

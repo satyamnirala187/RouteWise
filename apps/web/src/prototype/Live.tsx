@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { secondaryButton } from "../components/ui";
 import type { Ctx } from "./ctx";
 import { liveSummary } from "./model";
-import { Bar, clock, More, ProtoNote } from "./parts";
+import { Bar, clock, More } from "./parts";
 
 export const AUTO_REFRESH_MS = 30_000;
 
@@ -22,7 +22,7 @@ export default function Live({ s, update, go }: Ctx) {
       <div className="space-y-8">
         <h1 className="text-xl font-semibold">Live</h1>
         <p role="status" className="text-2xl font-semibold leading-snug">Nothing is out for delivery yet.</p>
-        <p className="text-slate-600">Live progress starts once a plan is issued. <button type="button" className="min-h-11 font-semibold text-brand-700 underline" onClick={() => go("plan")}>Open plan</button></p>
+        <p><button type="button" className="min-h-11 font-semibold text-brand-700 underline" onClick={() => go("plan")}>Open plan</button></p>
       </div>
     );
   }
@@ -36,14 +36,14 @@ export default function Live({ s, update, go }: Ctx) {
 
       {s.stale ? (
         <div role="alert" className="text-amber-950">
-          <p className="font-medium">Showing progress from {clock(s.lastUpdated)}. The server cannot be reached, so these numbers may be out of date.</p>
-          <button type="button" className={`${secondaryButton} mt-2`} onClick={() => update((x) => ({ ...x, stale: false, lastUpdated: Date.now() }), "Connection back. Showing current progress.")}>Try again</button>
+          <p className="font-medium">Server unreachable. Showing progress from {clock(s.lastUpdated)}.</p>
+          <button type="button" className={`${secondaryButton} mt-2`} onClick={() => update((x) => ({ ...x, stale: false, lastUpdated: Date.now() }), "Connection restored.")}>Try again</button>
         </div>
       ) : (
         <p className="flex flex-wrap items-center gap-x-3 text-sm text-slate-500" data-testid="live-updated">
-          <span role="status">Updated {clock(s.lastUpdated)} · {auto ? `refreshes every ${AUTO_REFRESH_MS / 1000} s (simulated)` : "auto-refresh off"}</span>
+          <span role="status">Updated {clock(s.lastUpdated)}</span>
           <button type="button" className="min-h-11 font-medium text-slate-700 underline" onClick={() => update((x) => ({ ...x, lastUpdated: Date.now() }), "Refreshed.")}>Refresh now</button>
-          <button type="button" className="min-h-11 font-medium text-slate-700 underline" aria-pressed={auto} onClick={() => setAuto((a) => !a)}>{auto ? "Turn auto-refresh off" : "Turn auto-refresh on"}</button>
+          <button type="button" className="min-h-11 font-medium text-slate-700 underline" aria-pressed={auto} onClick={() => setAuto((a) => !a)}>Auto-refresh {auto ? "on" : "off"}</button>
         </p>
       )}
 
@@ -70,7 +70,6 @@ export default function Live({ s, update, go }: Ctx) {
       <More summary={`Completed orders (${done.length})`}>
         <ul className="divide-y divide-slate-200" data-testid="completed-list">{done.map((o) => <li key={o.id} className="py-2 text-slate-600">{o.code} · {o.name} · {s.riders.find((r) => r.id === o.riderId)?.name}</li>)}</ul>
       </More>
-      <ProtoNote>Last-heard time, the exceptions rule and auto-refresh are simulated; progress counts come from order statuses the backend already has.</ProtoNote>
     </div>
   );
 }
