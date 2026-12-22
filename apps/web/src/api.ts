@@ -163,7 +163,14 @@ export interface StopGroupOverview {
 export interface HistoryRound { id: string; label: string; orders: number; completed: number; }
 export interface HistoryDelivery { id: string; time: string | null; customer: string; rider: string | null; status: Status; }
 export interface HistoryDetail { round: HistoryRound; truncated: boolean; rows: HistoryDelivery[]; }
-export interface RoundSummary { id: string; name: string; created_at: string; orders: number; needs_pin: number; }
+export interface RoundSummary { id: string; name: string; label: string; created_at: string; orders: number; needs_pin: number; }
+export type LiveAttentionCode = "stale_route" | "run_failed" | "endpoint_outdated" | "postponed";
+export interface LiveRound {
+  generated_at: string; round: { id: string; label: string };
+  totals: { orders: number; completed: number; pending: number };
+  riders: { id: string; name: string; done: number; total: number; state: "idle" | "delivering" | "complete" }[];
+  attention: { code: LiveAttentionCode; rider: string | null; count: number | null }[];
+}
 export interface ConfigurationBlocker { code: string; reason: string; rider_id?: string; rider?: string; }
 export type Mode = "equal" | "smart" | "manual";
 export interface PlanningLimits { max_pending_orders: number; max_riders: number; max_locations: number; solve_seconds: number; }
