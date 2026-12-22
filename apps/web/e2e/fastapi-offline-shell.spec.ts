@@ -47,7 +47,7 @@ async function signInAt(page: Page, origin: string, username: string) {
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password").fill(state.passwords[username]);
   await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("link", { name: "My deliveries" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
 }
 
 const connectScreen = (page: Page) => page.getByRole("heading", { name: "Connect to load your deliveries" });
@@ -160,7 +160,7 @@ test("an unreachable server at startup is not a sign-out; a real 401 is", async 
 
     await server.start(E2E_DIST);   // same origin again
     await page.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByRole("link", { name: "My deliveries" })).toBeVisible();   // still signed in
+    await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();   // still signed in
 
     await ctx.clearCookies();   // the server now answers 401 "Not signed in"
     await page.reload();
@@ -184,7 +184,7 @@ test("the worker never intercepts or caches the API; with customer data on scree
     const csrf = (await (await page.request.get(server.origin + "/api/auth/session")).json() as { csrf_token: string }).csrf_token;
     expect(orders.length).toBeGreaterThan(0);                       // customer data exists in API answers...
     await page.reload();                                           // ...and a controlled page loads and shows the rider's screen
-    await expect(page.getByRole("link", { name: "My deliveries" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
     await expect(page.getByText(/Seed Customer/).first()).toBeVisible();
     expect(await controlled(page)).toBe(true);
     await expectNoBrowserStorage(page);                            // nothing in local/session storage or IndexedDB
@@ -267,7 +267,7 @@ test("two builds: an older open tab keeps working while the update waits; obsole
     await tabA.getByLabel("Username").fill("rider_a_e2e");
     await tabA.getByLabel("Password").fill(state.passwords.rider_a_e2e);
     await tabA.getByRole("button", { name: "Log in" }).click();
-    await expect(tabA.getByRole("link", { name: "My deliveries" })).toBeVisible();
+    await expect(tabA.getByRole("button", { name: "Log out" })).toBeVisible();
     expect(await tabA.evaluate(() => (window as unknown as { __tabA: string }).__tabA)).toBe("the first page, never reloaded");
     expect(await cacheKeys(tabB)).toContain(`${SHELL_PREFIX}${id1}`);   // build 1 is still there: build 2 has not taken over
 
@@ -291,7 +291,7 @@ test("two builds: an older open tab keeps working while the update waits; obsole
 
     // Tab A, still on build 1, was not reloaded or logged out behind the rider's back, and still works; it is only OFFERED a reload.
     expect(await tabA.evaluate(() => (window as unknown as { __tabA: string }).__tabA)).toBe("the first page, never reloaded");
-    await expect(tabA.getByRole("link", { name: "My deliveries" })).toBeVisible();
+    await expect(tabA.getByRole("button", { name: "Log out" })).toBeVisible();
     await expect(tabA.getByTestId("shell-update")).toBeVisible();
     await tabA.getByRole("button", { name: "Log out" }).click();   // an API call from the old page still works
     await expect(tabA.getByRole("button", { name: "Log in" })).toBeVisible();
@@ -338,8 +338,7 @@ test("two builds: the update banner never covers the last action or the end of a
     const banner = tabB.getByTestId("shell-update");
     await expect(banner).toBeVisible();
 
-    // Synthetic deliveries (the page only reads them): three pending stops, then one Postponed order, so the page's LAST card
-    // ends with an action button ("Return to Pending") and nothing sits below it.
+    // Synthetic deliveries (the page only reads them): three pending stops and one Postponed order.
     const item = (n: number, status: string) => ({ id: `d${n}`, order_code: `RW-${n}`, customer_name: `Customer ${n}`, product: `Parcel ${n}`, contact: `0000003 000${n}`,
       instructions: null, status, version: 1, location: { lat: 28.69 + n / 1000, lng: 77.21 }, location_issue: null });
     const view = { round_id: "r1", round_name: "Synthetic round", participating: true,
@@ -352,12 +351,12 @@ test("two builds: the update banner never covers the last action or the end of a
     await tabB.getByLabel("Username").fill("rider_a_e2e");
     await tabB.getByLabel("Password").fill(state.passwords.rider_a_e2e);
     await tabB.getByRole("button", { name: "Log in" }).click();
-    const last = tabB.getByTestId("delivery-view").getByRole("button", { name: "Return to Pending" });
+    const last = tabB.getByRole("button", { name: "Log out" });
     await expect(last).toBeVisible();
 
     const rects = () => tabB.evaluate(() => {
       const b = document.querySelector('[data-testid="shell-update"]')!.getBoundingClientRect();
-      const btn = [...document.querySelectorAll('[data-testid="delivery-view"] button')].find((e) => e.textContent?.trim() === "Return to Pending")!;
+      const btn = [...document.querySelectorAll("button")].find((e) => e.textContent?.trim() === "Log out")!;
       const r = btn.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return { banner: { top: b.top, bottom: b.bottom }, button: { top: r.top, bottom: r.bottom }, clickable: !!hit && btn.contains(hit),
@@ -371,12 +370,18 @@ test("two builds: the update banner never covers the last action or the end of a
     expect(end.button.bottom).toBeLessThanOrEqual(end.banner.top);   // the last action ends above the banner...
     expect(end.clickable).toBe(true);                                // ...and is the element at its own centre
     expect(end.banner.bottom).toBeLessThanOrEqual(end.innerHeight);
-    await last.click();                                              // a real click lands on it (the page ignores it: no actions are wired to the mock)
 
     // Scrolled back to the top the banner still sits at the bottom edge of the screen.
     await tabB.evaluate(() => window.scrollTo(0, 0));
     const top = await rects();
     expect(Math.round(top.banner.bottom)).toBe(top.innerHeight);
+    // The first screen ends above it: every action of the next stop and the folded route are visible without scrolling.
+    for (const id of ["next-navigate", "next-call", "next-completed", "next-unavailable", "full-route"]) {
+      const box = (await tabB.getByTestId(id).boundingBox())!;
+      expect(box.y + box.height, id).toBeLessThanOrEqual(top.banner.top);
+    }
+    await tabB.getByText("Full route").click();
+    await tabB.screenshot({ path: testInfo.outputPath("rider-update-banner.png") });   // git-ignored; copied into docs by hand
 
     // An admin page: the end of the page content is above the banner too.
     await tabB.getByRole("button", { name: "Log out" }).click();

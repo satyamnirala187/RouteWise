@@ -1,32 +1,21 @@
-import { NavLink, Outlet } from "react-router";
+import type { ReactNode } from "react";
 import type { SessionInfo } from "../api";
+import { Logo, quietButton } from "../ui/primitives";
 
-const link = ({ isActive }: { isActive: boolean }) =>
-  `inline-flex min-h-11 items-center rounded-md px-3 py-2 text-sm font-medium ${isActive ? "bg-white/15 text-white" : "text-white/80 hover:text-white"}`;
-
-/** The rider's frame (restyled in M6). The admin has its own, AdminShell. */
-export default function Shell({ session, onSignOut }: { session: SessionInfo; onSignOut: () => void }) {
+/** The rider's frame: one phone-width column, the connection state in the header, the account at the very end. */
+export default function Shell({ session, onSignOut, status, children }: { session: SessionInfo; onSignOut: () => void; status?: ReactNode; children: ReactNode }) {
   return (
-    <div className="min-h-dvh">
-      <header className="bg-brand-700 text-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-3">
-          <span className="mr-2 text-lg font-semibold">RouteWise</span>
-          <nav className="flex gap-1" aria-label="Main">
-            <NavLink to="/rider" end className={link}>My deliveries</NavLink>
-          </nav>
-          <div className="ml-auto flex items-center gap-3 text-sm">
-            <span className="hidden sm:inline" data-testid="whoami">
-              {session.rider_name ?? session.username} · Rider
-            </span>
-            <button type="button" onClick={onSignOut}
-              className="min-h-11 rounded-md bg-white/15 px-3 py-2 font-medium hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-white">
-              Log out
-            </button>
-          </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-5">
-        <Outlet />
+    <div className="rw min-h-dvh bg-rw-canvas text-rw-ink">
+      <main className="mx-auto w-full max-w-[430px] px-5 pb-6 pt-5">
+        <header className="flex min-h-[22px] items-start justify-between gap-3">
+          <Logo className="text-[22px] leading-none" />
+          <p className="max-w-[62%] text-right text-base leading-tight">{status}</p>
+        </header>
+        {children}
+        <footer className="mt-8 flex items-center justify-between gap-3 border-t-2 border-rw-divider pt-3">
+          <span className="min-w-0 truncate font-bold text-rw-muted" data-testid="whoami">{session.rider_name ?? session.username}</span>
+          <button type="button" onClick={onSignOut} className={quietButton}>Log out</button>
+        </footer>
       </main>
     </div>
   );

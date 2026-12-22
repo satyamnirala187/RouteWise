@@ -40,7 +40,6 @@ test("a rider sees their own saved route in order, with customer details and saf
   await expect(rp.getByTestId("route-ends")).toContainText("Office");
   await expect(rp.getByTestId("route-ends")).toContainText("Home (your saved location)");
   await expect(rp.getByTestId("route-distance")).toContainText("traffic-free estimate");
-  await expect(rp.getByTestId("sequence")).toContainText("Google Maps chooses its own road");
 
   // Exactly Asha's stops, in the saved order, numbered, with the first marked Next.
   const seq = rp.getByTestId("sequence");

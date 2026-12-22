@@ -55,9 +55,17 @@ export async function guardExternal(page: Page) {
   return external;
 }
 
+/** Since M6 a rider's full route is folded and each row opens on a tap. The older specs check every row's content and actions, so their
+ * pages open each row as it appears; rider-screen.spec.ts opens them by tapping. Call before signing in. */
+export const openRows = (page: Page) => page.context().addInitScript(() => {
+  new MutationObserver(() => document.querySelectorAll("[data-testid=delivery-view] details:not([open])").forEach((d) => d.setAttribute("open", "")))
+    .observe(document, { childList: true, subtree: true });
+});
+
 export async function riderPage(browser: Browser, user: string, rid: string) {
   const rp = await newPage(browser);
   const external = await guardExternal(rp);
+  await openRows(rp);
   await signIn(rp, user);
   await gotoRound(rp, "/rider", rid);
   await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-round", rid);

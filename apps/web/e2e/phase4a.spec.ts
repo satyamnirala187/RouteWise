@@ -52,8 +52,7 @@ test("the panel shows the first saved stop's customer with the exact call target
   await expect(next).toHaveAttribute("data-order", codes[0]);
   await expect(next.getByTestId("next-name")).toHaveText(first.customer_name);
   await expect(next).toContainText(first.product);
-  await expect(next).toContainText("Stop 1");
-  await expect(next.getByTestId("next-customer-label")).toHaveText("Next");
+  await expect(next.getByTestId("next-customer-label")).toHaveText(`Next stop · 1 of ${codes.length}`);
   await expect(next.getByTestId("next-stale")).toHaveCount(0);
   const call = next.getByTestId("next-call");
   await expect(call).toHaveAttribute("href", telUrl(first.contact));
@@ -124,7 +123,7 @@ test("Customer unavailable postpones only that order, and the panel moves on onl
   await rp.getByRole("button", { name: `Return to Pending: ${codes[0]}`, exact: true }).click();
   await expect(rp.getByRole("status").filter({ hasText: `${codes[0]} saved as Pending.` })).toBeVisible();
   await expect(panel(rp)).toHaveAttribute("data-order", codes[0]);
-  await rp.getByRole("button", { name: `Mark delivered: ${codes[0]}`, exact: true }).click();
+  await rp.getByRole("button", { name: `Completed: ${codes[0]}`, exact: true }).click();
   await orderCard(rp, codes[0]).getByRole("button", { name: "Yes, delivered" }).click();
   await expect(rp.getByRole("status").filter({ hasText: `${codes[0]} saved as Completed.` })).toBeVisible();
   await expect(panel(rp)).toHaveAttribute("data-order", codes[1]);
@@ -171,8 +170,8 @@ test("an uncertain save keeps the same customer and retries safely; a conflict o
   expect(await serverStatus(admin, rid, codes[2])).toBe("Completed");
   await expect(panel(rp)).toHaveAttribute("data-order", codes[3]);  // Completed is never next
   // That admin edit made the saved route out of date: the label says so.
-  await expect(panel(rp).getByTestId("next-customer-label")).toHaveText("Next in saved order");
-  await expect(panel(rp).getByTestId("next-stale")).toContainText("not a newly optimized route");
+  await expect(panel(rp).getByTestId("next-customer-label")).toHaveText(/^Next in saved order/);
+  await expect(panel(rp).getByTestId("next-stale")).toHaveText("Route out of date");
   await shot(rp, "05-conflict-stale");
   await rp.context().close();
   await admin.ctx.dispose();
@@ -193,7 +192,7 @@ test("empty states: Postponed only, all completed, and Pending orders outside th
   await riderStatus(me, admin, rid, codes[0], "Pending");
   await rp.getByRole("button", { name: "Refresh" }).click();
   await expect(rp.getByTestId("plan-version")).toContainText("Plan version 2");
-  await expect(panel(rp).getByTestId("next-empty")).toContainText("None in your saved route: 1 Pending order has no place");
+  await expect(panel(rp).getByTestId("next-empty")).toContainText("1 order is not in your route");
   await expect(panel(rp).getByTestId("next-call")).toHaveCount(0);
   await expect(panel(rp).getByTestId("next-unavailable")).toHaveCount(0);
   await expect(panel(rp)).not.toHaveAttribute("data-order", /.+/);
@@ -201,14 +200,25 @@ test("empty states: Postponed only, all completed, and Pending orders outside th
 
   await riderStatus(me, admin, rid, codes[0], "Postponed");
   await rp.getByRole("button", { name: "Refresh" }).click();
-  await expect(panel(rp).getByTestId("next-empty")).toContainText(`No Pending customers left. ${codes.length - 1} Postponed orders stay with you`);
+  // Nothing Pending: the screen returns to a Postponed customer. Completing it goes through Pending on the server, in one tap plus its confirmation.
+  const back = [...codes.slice(0, -1)].sort()[0];
+  await expect(panel(rp)).toHaveAttribute("data-order", back);
+  await expect(panel(rp).getByTestId("next-customer-label")).toHaveText("Return stop");
+  await expect(panel(rp)).toContainText("Postponed earlier");
+  await expect(unavailable(rp)).toBeDisabled();
+  await panel(rp).getByTestId("next-completed").click();
+  await panel(rp).getByRole("button", { name: "Yes, delivered" }).click();
+  await expect(rp.getByRole("status").filter({ hasText: `${back} saved as Completed.` })).toBeVisible();
+  expect(await serverStatus(admin, rid, back)).toBe("Completed");
+  await expect(panel(rp)).not.toHaveAttribute("data-order", back);
 
-  for (const code of codes.slice(0, -1)) {
+  for (const code of codes.slice(0, -1).filter((c) => c !== back)) {
     await riderStatus(me, admin, rid, code, "Pending");
     await riderStatus(me, admin, rid, code, "Completed");
   }
   await rp.getByRole("button", { name: "Refresh" }).click();
-  await expect(panel(rp).getByTestId("next-empty")).toHaveText("All your deliveries in this round are completed.");
+  await expect(panel(rp)).toContainText("Route complete");
+  await expect(panel(rp).getByTestId("delivered")).toHaveText(`${codes.length} / ${codes.length} delivered`);
   await expectNoHorizontalOverflow(rp);
   await shot(rp, "07-all-completed");
   await rp.context().close();
@@ -217,7 +227,7 @@ test("empty states: Postponed only, all completed, and Pending orders outside th
   const seed = await newPage(browser);
   await signIn(seed, "rider_a_e2e");
   await expect(seed.getByTestId("rider-order")).toHaveCount(2);
-  await expect(panel(seed).getByTestId("next-empty")).toContainText("No route has been planned yet, so there is no next customer");
+  await expect(panel(seed).getByTestId("next-empty")).toContainText("2 orders are not in your route");
   await expect(panel(seed).getByTestId("next-call")).toHaveCount(0);
   await seed.context().close();
   await admin.ctx.dispose();
@@ -232,7 +242,7 @@ test("a contact that cannot be dialled gives no call link but keeps Customer una
   await expect(panel(rp)).toHaveAttribute("data-order", codes[0]);
   await expect(panel(rp).getByTestId("next-call")).toHaveCount(0);
   await expect(panel(rp).getByTestId("next-call-unavailable")).toContainText("Calling unavailable: This contact does not have a dialable number of digits.");
-  await expect(panel(rp).getByTestId("next-customer-label")).toHaveText("Next");
+  await expect(panel(rp).getByTestId("next-customer-label")).toHaveText(/^Next stop/);
   await expect(unavailable(rp)).toBeEnabled();
   await shot(rp, "08-no-dialable-contact");
   await rp.context().close();

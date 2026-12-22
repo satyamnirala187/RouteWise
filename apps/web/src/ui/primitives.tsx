@@ -37,6 +37,7 @@ export function Track({ value, max, label, fill = "bg-rw-teal", className = "h-2
 
 export const primaryButton = "inline-flex min-h-11 items-center justify-center rounded-full border-2 border-rw-ink bg-rw-ink px-7 text-base font-extrabold text-rw-paper shadow-[4px_4px_0_#17bc92] md:h-[45px]";
 export const blackPill = "inline-flex min-h-11 items-center justify-center rounded-full border-2 border-rw-ink bg-rw-ink px-7 text-base font-extrabold text-rw-paper";
+export const outlinePill = "inline-flex min-h-12 items-center justify-center rounded-full border-2 border-rw-ink bg-rw-paper px-5 text-base font-extrabold text-rw-ink disabled:opacity-40";
 export const inputClass = "block min-h-12 w-full rounded-[13px] border-2 border-rw-line bg-rw-paper px-4 text-lg text-rw-ink";
 export const quietButton = "inline-flex min-h-11 items-center rounded-full px-3 text-sm font-bold text-rw-muted";
 
