@@ -50,7 +50,7 @@ export default function Rider({ s, update, offline, banner, queued, onQueue }: C
               {call.href
                 ? <a href={call.href} onClick={() => say("Calling customer…")} data-testid="next-call" aria-label={`Call ${next.order.name}`} className={`${big} border-rw-ink bg-rw-paper text-rw-ink`}>Call</a>
                 : <p role="alert"><StatusDot tone="red">Call unavailable</StatusDot></p>}
-              <button type="button" data-testid="next-completed" onClick={() => change(next.order.id, "Completed", "Completed")} className={`${big} border-rw-tealdark/40 bg-rw-teal text-white`}>Completed</button>
+              <button type="button" data-testid="next-completed" onClick={() => change(next.order.id, "Completed", "Completed")} className={`${big} border-rw-tealdark/40 bg-rw-teal text-rw-ink`}>Completed</button>
             </div>
             <button type="button" data-testid="next-unavailable" disabled={next.returning} onClick={() => change(next.order.id, "Postponed", "Postponed · will return")}
               className="mt-2 flex min-h-12 w-full items-center justify-center text-[17px] font-bold text-rw-muted disabled:opacity-40">Customer unavailable</button>

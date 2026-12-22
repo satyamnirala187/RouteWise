@@ -19,7 +19,7 @@ Draft PR #28, do not merge.
 
 ## Deviations (see the PR comment for the owner decisions needed)
 
-1. White text on teal `#17BC92` (rider Completed) is 2.4:1. Built as specified; ink text would be 7.8:1. Owner decision needed.
+1. Resolved by owner decision: the rider Completed text is ink #11110F on teal (7.8:1); size, radius and position unchanged.
 2. Prototype strip (state select, Offline / Update banner toggles, links) is extra UI; hidden by `?clean=1`.
 3. Font is the system sans fallback, not Noto Sans (no new dependency).
 4. Rider name is 38px, so it wraps differently from the reference frame (58px in a scaled phone mock).

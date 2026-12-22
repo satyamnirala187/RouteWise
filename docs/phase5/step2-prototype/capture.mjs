@@ -54,6 +54,7 @@ const spa = (page, path) => page.evaluate((p) => { history.pushState({}, "", p);
   await spa(page, "/prototype/rider?clean=1"); await page.getByTestId("next-name").waitFor();
   const rshot = async (name) => { await page.waitForTimeout(80); await page.screenshot({ path: `${OUT}rider-390/${name}.png` }); };
   await rshot("08-rider-next-stop"); await check(page, "rider-next", 56);
+  report.a11y.completedButton = await page.getByTestId("next-completed").evaluate((e) => ({ text: getComputedStyle(e).color, bg: getComputedStyle(e).backgroundColor }));   // want ink on teal: rgb(17, 17, 15) on rgb(23, 188, 146)
   await page.getByTestId("next-completed").click(); await page.waitForTimeout(2800); await rshot("09-rider-customer-unavailable");   // Rahul is now the current stop
   await page.getByTestId("next-unavailable").click(); await page.getByText("Postponed · will return").waitFor(); await rshot("10-rider-postponed-toast");
   report.a11y.toastPolite = await page.evaluate(() => [...document.querySelectorAll("[aria-live=polite]")].some((e) => e.textContent === "Postponed · will return"));
