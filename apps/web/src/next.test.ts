@@ -42,9 +42,12 @@ describe("nextDelivery", () => {
     expect(nextDelivery(v)).toEqual({ kind: "unsequenced", count: 2, planned: true });
     expect(nextDelivery({ ...v, plan: null })).toEqual({ kind: "unsequenced", count: 2, planned: false });
   });
+  it("returns to a Postponed customer only when nothing is Pending", () => {
+    const postponed = [item("P", "Postponed"), item("Q", "Postponed")];
+    expect(nextDelivery(view({ postponed, completed: [item("X", "Completed")] }))).toMatchObject({ kind: "return", item: { order_code: "P" } });
+    expect(nextDelivery(view({ postponed, sequence: [stop(2, [item("B")])] }))).toMatchObject({ kind: "next", item: { order_code: "B" } });
+  });
   it("reports the empty states", () => {
-    expect(nextDelivery(view({ postponed: [item("P", "Postponed")], completed: [item("X", "Completed")] })))
-      .toEqual({ kind: "postponed_only", count: 1 });
     expect(nextDelivery(view({ completed: [item("X", "Completed")] }))).toEqual({ kind: "done" });
     expect(nextDelivery(view({}))).toEqual({ kind: "none" });
     expect(nextDelivery(view({ plan: null }))).toEqual({ kind: "none" });

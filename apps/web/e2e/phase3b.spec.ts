@@ -58,8 +58,8 @@ test("a rider postpones, returns to Pending and completes their own orders; sect
   await expect(orderCard(rp, a).getByTestId("call-link")).toHaveCount(1);  // still reachable while Postponed
 
   // Mark the new next stop delivered: a second, explicit tap is required.
-  await action(rp, "Mark delivered", b).click();
-  await expect(orderCard(rp, b).getByTestId("confirm-delivered")).toContainText("You cannot undo this yourself");
+  await action(rp, "Completed", b).click();
+  await expect(orderCard(rp, b).getByTestId("confirm-delivered")).toContainText("You cannot undo this");
   await expect(orderCard(rp, b)).toHaveAttribute("data-status", "Pending");  // nothing saved yet
   await shot(rp, "02-confirm-delivered");
   await orderCard(rp, b).getByRole("button", { name: "Yes, delivered" }).click();
@@ -197,7 +197,7 @@ test("an order returned from Postponed without a saved position needs planning",
   await expect(rp.getByText(`${codes[0]} saved as Pending.`)).toBeVisible();
   const unsequenced = rp.getByTestId("unsequenced");
   expect(await codesShown(unsequenced)).toEqual([codes[0]]);
-  await expect(unsequenced).toContainText("They need planning");
+  await expect(unsequenced).toContainText("Not in route");
   expect(await codesShown(rp.getByTestId("sequence"))).not.toContain(codes[0]);
   await shot(rp, "08-needs-planning");
   const current = await admin.json<{ unplanned_pending: string[]; out_of_date: boolean }>(`/api/admin/rounds/${rid}/plan`);

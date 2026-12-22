@@ -118,11 +118,11 @@ export function useReroute({ roundId, view, reload, onUnauthorized, online, stat
     }
     if (verdict.kind === "newer") {
       return settle({ tone: "warn", title: "A newer route is shown",
-        text: `The recalculation that finished is not the latest: your saved route is now revision ${verdict.revision}, recalculated from ${verdict.label} at ${clock(verdict.at)}. It is shown below.` });
+        text: `The recalculation that finished is not the latest: your saved route is now revision ${verdict.revision}, recalculated from ${verdict.label} at ${clock(verdict.at)}. It is shown.` });
     }
     if (ctx.attribution === "requested") {
       return settle({ tone: "ok", title: "Route recalculated",
-        text: `Route recalculated from ${verdict.label} at ${clock(verdict.at)}. Your new order is shown below.` });
+        text: `Route recalculated from ${verdict.label} at ${clock(verdict.at)}. Your new order is shown.` });
     }
     // A run found by reading the server: who started it is not established, so it is not claimed as this screen's request.
     settle({ tone: "ok", title: "Your route was recalculated",

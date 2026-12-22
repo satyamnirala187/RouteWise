@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { loadSession, logout, type SessionInfo } from "./api";
 import AdminShell from "./components/AdminShell";
-import Shell from "./components/Shell";
 import ConnectPage from "./pages/ConnectPage";
 import HistoryPage from "./pages/HistoryPage";
 import LivePage from "./pages/LivePage";
@@ -75,10 +74,8 @@ export default function App() {
       </Route>
       <Route
         path="/rider"
-        element={session?.role === "rider" ? <Shell session={session} onSignOut={signOut} /> : <Navigate to={home} replace />}
-      >
-        <Route index element={<RiderPage onUnauthorized={onSignedOut} />} />
-      </Route>
+        element={session?.role === "rider" ? <RiderPage session={session} onSignOut={signOut} onUnauthorized={onSignedOut} /> : <Navigate to={home} replace />}
+      />
       <Route path="*" element={<Navigate to={home} replace />} />
     </Routes>
   );

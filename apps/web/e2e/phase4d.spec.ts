@@ -180,7 +180,8 @@ test("offline, recalculating is disabled with an explanation; nothing is queued"
   await expect(rp.getByTestId("reroute-open")).toBeEnabled();
   await rp.context().setOffline(true);
   await expect(rp.getByTestId("reroute-offline")).toContainText("You are offline");
-  await expect(rp.getByTestId("reroute-offline")).toContainText("nothing is queued");
+  await expect(rp.locator("header")).toContainText(/Offline · route from \d\d:\d\d/);           // when the server last confirmed what is shown
+  await expect(rp.locator("body")).not.toContainText(/queued/i);
   await expect(rp.getByTestId("reroute-open")).toBeDisabled();
   expect(await codesShown(rp.getByTestId("sequence"))).toEqual(before);                 // the saved route stays shown
   await shot(rp, "07-offline");
@@ -485,10 +486,10 @@ test("a shared stop is one container with one Navigate and each customer's own c
   for (const c of [c1, c2]) {                                                                         // each keeps their own details and actions
     await expect(orderCard(rp, c).getByTestId("call-link")).toHaveCount(1);
     await expect(orderCard(rp, c).getByTestId("contact")).toBeVisible();
-    await expect(orderCard(rp, c).getByRole("button", { name: new RegExp(`^(Mark delivered|Postpone): ${c}$`) })).toHaveCount(2);
+    await expect(orderCard(rp, c).getByRole("button", { name: new RegExp(`^(Completed|Postpone): ${c}$`) })).toHaveCount(2);
   }
   await expect(rp.getByTestId("next-customer")).toHaveAttribute("data-order", c2);                    // the panel follows the server's order
-  await expect(rp.getByTestId("next-customer")).toContainText("1 more Pending customer at this stop");
+  await expect(rp.getByTestId("next-customer")).toContainText("1 more customer at this stop");
   const stops = rp.locator("[data-testid=sequence] [data-testid=rider-stop]");
   await expect(rp.locator("[data-testid=sequence] [data-testid=navigate-link]")).toHaveCount(await stops.count());   // one Navigate per stop
   await expectNoHorizontalOverflow(rp);
@@ -497,7 +498,7 @@ test("a shared stop is one container with one Navigate and each customer's own c
   const seq = Number(await shared.getAttribute("data-stop"));
   const v1 = (await viewOf(await Api.of(rp), rid)).sequence.flatMap((x) => x.orders).find((x) => x.order_code === c1)!;
   // Deliver the first customer (a second tap confirms): the other one stays in the same stop, unchanged.
-  await rp.getByRole("button", { name: `Mark delivered: ${c2}` }).click();
+  await rp.getByRole("button", { name: `Completed: ${c2}` }).click();
   await orderCard(rp, c2).getByRole("button", { name: "Yes, delivered" }).click();
   await expect(rp.getByRole("status").filter({ hasText: `${c2} saved as Completed.` })).toBeVisible();
   const remaining = rp.locator(`[data-testid=rider-stop][data-stop="${seq}"]`);
@@ -565,8 +566,8 @@ test("after a Postpone the rider may keep the saved order or recalculate; nothin
 
   await rp.getByTestId("next-unavailable").click();
   await expect(rp.getByRole("status").filter({ hasText: `${first} saved as Postponed.` })).toBeVisible();
-  await expect(rp.getByTestId("reroute-cue-postponed")).toContainText(`${first} was saved as Postponed`);
-  await expect(rp.getByTestId("reroute-cue-postponed")).toContainText("nothing is recalculated unless you choose to");
+  await expect(rp.getByTestId("reroute-cue-postponed")).toContainText(`${first} postponed`);
+  await expect(rp.getByTestId("reroute-cue-postponed")).toContainText("Your saved order is unchanged");
   await shot(rp, "15-after-postpone-keep-or-recalculate");
   await rp.waitForTimeout(1500);
   expect(posts).toHaveLength(0);                                                                      // never automatic
@@ -578,7 +579,7 @@ test("after a Postpone the rider may keep the saved order or recalculate; nothin
   expect(posts).toHaveLength(0);
 
   await rp.getByTestId("next-unavailable").click();                                                   // a second Postpone: now recalculate
-  await expect(rp.getByTestId("reroute-cue-postponed")).toContainText(`${second} was saved as Postponed`);
+  await expect(rp.getByTestId("reroute-cue-postponed")).toContainText(`${second} postponed`);
   await rp.getByTestId("reroute-recalculate").click();
   await expect(rp.getByTestId("reroute-cue-postponed")).toHaveCount(0);
   await rp.getByTestId("reroute-start").click();
@@ -636,7 +637,7 @@ test("after a delivery the last completed stop is offered, labelled as not the c
   const { admin, rid, routes } = await plannedRound();
   const { rp, posts } = await openRider(browser, "p2_asha", rid);
   const done = routes.Asha[0];
-  await rp.getByRole("button", { name: `Mark delivered: ${done}` }).click();
+  await rp.getByRole("button", { name: `Completed: ${done}` }).click();
   await orderCard(rp, done).getByRole("button", { name: "Yes, delivered" }).click();
   await expect(rp.getByRole("status").filter({ hasText: `${done} saved as Completed.` })).toBeVisible();
   await openChooser(rp);
@@ -670,9 +671,9 @@ test("a changed destination says the saved route still ends at the previous one 
   await destination.getByRole("button", { name: "Save destination" }).click();
   await expect(asha.rp.getByTestId("route-awaiting")).toContainText("You changed the location of your Home destination");
   await expect(asha.rp.getByTestId("route-awaiting")).toContainText("still ends at the previous Home location until you recalculate");
-  await expect(asha.rp.getByTestId("route-awaiting")).toContainText("the stops and distance below are for the saved route");
+  await expect(asha.rp.getByTestId("route-awaiting")).toContainText("the stops and distance shown are for the saved route");
   await expect(asha.rp.getByTestId("reroute-blocked")).toHaveAttribute("data-code", "NOT_CONFIRMED");   // confirm first
-  await expect(asha.rp.getByTestId("reroute-cue-awaiting")).toContainText("Confirm your new setup above first");
+  await expect(asha.rp.getByTestId("reroute-cue-awaiting")).toContainText("Confirm your setup first");
   await expect(asha.rp.getByTestId("reroute-open")).toHaveCount(0);
   await shot(asha.rp, "19-destination-changed-saved-route-ends-at-the-previous");
 
@@ -691,7 +692,7 @@ test("a changed destination says the saved route still ends at the previous one 
 
   // 2. Confirm, then recalculate: the route now ends at the new location.
   await destination.getByRole("button", { name: "Confirm this setup" }).click();
-  await expect(asha.rp.getByTestId("reroute-cue-awaiting")).toContainText("Recalculate to route to your new destination");
+  await expect(asha.rp.getByTestId("reroute-cue-awaiting")).toContainText("until you recalculate");
   await asha.rp.getByTestId("reroute-open").click();
   await asha.rp.getByTestId("reroute-start").click();
   await expect(result(asha.rp)).toContainText("Route recalculated");
@@ -886,7 +887,7 @@ test("a recalculation that finished, then an admin replan before the new route i
   await expect(result(rp)).toContainText("version 2");
   await expect(result(rp)).toContainText("Your requested route is not shown");
   await expect(result(rp)).not.toContainText("Route recalculated from");
-  await expect(result(rp)).not.toContainText("Your new order is shown below");
+  await expect(result(rp)).not.toContainText("Your new order is shown");
   await expect(rp.getByTestId("reroute-unresolved")).toHaveCount(0);                      // the server state is established: plan 2's route
   await expect(rp.getByTestId("plan-version")).toContainText("Plan version 2");
   expect(posts).toHaveLength(1);

@@ -9,7 +9,7 @@ import { expect, type Browser, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Api, ensureDepots, gotoRound, newPage, prepareRound, riderIds, signIn, WEB, P } from "./phase2-helpers";
-import { guardExternal, newRound, plan } from "./phase3-helpers";
+import { guardExternal, newRound, openRows, plan } from "./phase3-helpers";
 
 const FIXTURE = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../../../tests/fixtures/public_locations_du_north.json"), "utf8")).locations as
   { id: string; lat: number; lng: number }[];
@@ -78,6 +78,7 @@ export async function openRider(browser: Browser, user: string, rid: string, geo
   const rp = await newPage(browser);
   await installGeolocation(rp, geo);
   const external = await guardExternal(rp);
+  await openRows(rp);
   const posts: { url: string; body: string | null }[] = [];
   rp.on("request", (r) => { if (r.method() === "POST" && /\/api\/rider\/rounds\/[^/]+\/reroute$/.test(r.url())) posts.push({ url: r.url(), body: r.postData() }); });
   const consoleErrors: string[] = [];

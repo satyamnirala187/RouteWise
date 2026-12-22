@@ -1,4 +1,4 @@
-// Step 4A: which customer the rider should call next. Read-only: it only looks at the
+// Step 4A: which customer the rider should visit next. Read-only: it only looks at the
 // server-confirmed delivery view, so "next" changes only after the server has saved a change.
 
 import type { DeliveryItem, DeliveryView } from "./api";
@@ -6,7 +6,7 @@ import type { DeliveryItem, DeliveryView } from "./api";
 export type NextDelivery =
   | { kind: "next"; item: DeliveryItem; stop: number; others: number; stale: boolean }
   | { kind: "unsequenced"; count: number; planned: boolean }  // Pending orders, none in the saved route order
-  | { kind: "postponed_only"; count: number }
+  | { kind: "return"; item: DeliveryItem }  // nothing Pending: go back to a Postponed customer
   | { kind: "done" }   // every order the rider holds in this round is Completed
   | { kind: "none" };  // no deliveries in this round at all
 
@@ -22,7 +22,8 @@ export function nextDelivery(view: DeliveryView): NextDelivery {
   }
   const unsequenced = view.unsequenced.filter((o) => o.status === "Pending").length;
   if (unsequenced > 0) return { kind: "unsequenced", count: unsequenced, planned: !!view.plan };
-  if (view.postponed.length > 0) return { kind: "postponed_only", count: view.postponed.length };
+  // shortcut: first by order code (a Postponed order has no saved position); use the route order if the API ever sends one
+  if (view.postponed.length > 0) return { kind: "return", item: view.postponed[0] };
   if (view.completed.length > 0) return { kind: "done" };
   return { kind: "none" };
 }
