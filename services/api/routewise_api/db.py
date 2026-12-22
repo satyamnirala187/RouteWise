@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 
 def make_engine(url: str) -> Engine:
-    # echo stays off: SQL parameters can contain customer data.
-    return create_engine(url, pool_pre_ping=True, echo=False)
+    # echo stays off and errors hide parameters: they can contain customer data or a password hash.
+    return create_engine(url, pool_pre_ping=True, echo=False, hide_parameters=True)
 
 
 def make_session_factory(engine: Engine) -> sessionmaker[Session]:

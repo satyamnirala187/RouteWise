@@ -14,6 +14,7 @@ from routewise_api import accounts
 from routewise_api import cli
 from routewise_api.models import Assignment, DeliveryRound, Order, User
 
+from .conftest import make_user
 from .planning_world import optimize, orders_by_code, plan_now, wait_run
 from .planning_world import world  # noqa: F401  (fixture)
 from .test_concurrency import _wait_for_lock_waiters
@@ -240,7 +241,7 @@ def test_deactivation_retries_when_the_rider_joins_a_round_meanwhile(world, db, 
     monkeypatch.setattr(accounts, "participating_rounds", first_read_misses_the_round)
     user_id = db.scalar(select(User.id).where(User.username == "rider_c"))
     with w.app.state.session_factory() as s:
-        done = accounts.deactivate_user(s, user_id, clock())
+        done = accounts.deactivate_user(s, user_id, clock(), actor_id=None)
     assert len(calls) >= 3  # initial read, recheck that found the round, recheck after relocking
     assert done.changed and done.rounds_invalidated == (uuid.UUID(w.rid),)
     assert input_version(db, w.rid) == version + 1
@@ -254,13 +255,14 @@ def test_deactivating_an_inactive_or_admin_account_changes_no_round(world, db, c
     factory = w.app.state.session_factory
     rider = db.scalar(select(User.id).where(User.username == "rider_c"))
     with factory() as s:
-        assert accounts.deactivate_user(s, rider, clock()).changed
+        assert accounts.deactivate_user(s, rider, clock(), actor_id=None).changed
     with factory() as s:
-        again = accounts.deactivate_user(s, rider, clock())
+        again = accounts.deactivate_user(s, rider, clock(), actor_id=None)
     assert not again.changed and again.rounds_invalidated == ()
     assert input_version(db, w.rid) == version + 1  # bumped once, not twice
+    make_user(w.app, "admin2", "admin")  # the last active admin cannot be deactivated
     admin = db.scalar(select(User.id).where(User.username == "admin1"))
     with factory() as s:
-        done = accounts.deactivate_user(s, admin, clock())
+        done = accounts.deactivate_user(s, admin, clock(), actor_id=None)
     assert done.changed and done.rounds_invalidated == () and done.sessions_revoked >= 1
     assert input_version(db, w.rid) == version + 1

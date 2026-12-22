@@ -68,7 +68,8 @@ def login(
     if by_user >= MAX_FAILURES_PER_USERNAME or by_ip >= MAX_FAILURES_PER_IP:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many failed sign-in attempts; try again later")
 
-    user = db.scalar(select(User).where(User.username == key))
+    # Locked until the session is saved, so a password reset at the same moment also ends this session.
+    user = db.scalar(select(User).where(User.username == key).with_for_update(read=True))
     ok, rehash = verify_password(user.password_hash if user else None, body.password)
     if not ok or user is None or not user.active:
         db.add(LoginFailure(username_key=key, ip=ip, at=now))

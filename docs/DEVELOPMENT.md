@@ -29,12 +29,14 @@ python3.14 -m venv .venv
 #     docs/phase0/VALHALLA-LOCAL.md); the API reads spikes/valhalla/data/valhalla_tiles by default.
 ../../spikes/valhalla/build_tiles.sh            # or set ROUTEWISE_VALHALLA_TILES=/path/to/valhalla_tiles
 
-# 3. Users. No public sign-up: create accounts locally. The password is typed at a hidden prompt
-#    (or piped on stdin), never passed as an argument, never committed.
+# 3. Users. No public sign-up. Create the first admin here; riders can then also be added in the app
+#    (Prepare → Office & riders). The password is typed at a hidden prompt (or piped on stdin), never
+#    passed as an argument, never committed.
 .venv/bin/python -m routewise_api.cli create-user --username admin1 --role admin
 .venv/bin/python -m routewise_api.cli create-user --username rider1 --role rider --name "Rider One" --vehicle scooter
 #    later: set-password --username rider1 | deactivate --username rider1   (both end existing sessions;
-#    deactivate also marks the plans of every round the rider participates in out of date)
+#    deactivate also marks the plans of every round the rider participates in out of date, and refuses the
+#    last active admin). Every account change, here or in the app, adds a row to the account_events table.
 
 # 4. Web
 cd ../../apps/web

@@ -10,7 +10,7 @@ import {
 test.afterEach(() => hold(false));
 
 const TITLES: Record<string, string> = {
-  Orders: "Prepare the round.", "Round setup": "Round setup", Plan: "Plan routes", "Office & riders": "Office, Warehouse and riders",
+  Orders: "Prepare the round.", "Round setup": "Round setup", Plan: "Plan routes", "Office & riders": "Office & riders",
 };
 /** Click a main-navigation link and wait until that page has rendered. */
 const nav = (page: Page, name: string) => ({
@@ -88,13 +88,13 @@ test("admin sets Office and Warehouse with validation and conflict recovery, and
   await expect(box.getByRole("status")).toContainText("Saved");
 
   const dev = page.getByTestId("rider-profile").filter({ hasText: "p2_dev" });
-  await dev.getByLabel(/Display name/).fill("Dev R");
-  await dev.getByRole("button", { name: /Save profile/ }).click();
+  await dev.getByRole("button", { name: "Edit Dev" }).click();
+  await dev.getByLabel("Name", { exact: true }).fill("Dev R");
+  await dev.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dev.getByRole("status")).toContainText("Saved");
-  await dev.getByLabel(/Display name/).fill("Dev");
-  await dev.getByRole("button", { name: /Save profile/ }).click();
+  await dev.getByLabel("Name", { exact: true }).fill("Dev");
+  await dev.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dev.getByRole("status")).toContainText("Saved");
-  await expect(page.getByText("created and deactivated with the command-line tool")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await shot(page, "01-office-warehouse-riders");
 });

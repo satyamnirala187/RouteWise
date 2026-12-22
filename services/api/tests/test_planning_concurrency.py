@@ -107,7 +107,7 @@ def _deactivate(w):
     """The shared deactivation operation (used by the CLI): bumps input_version and the flag."""
     user_id = w.db.scalar(select(User.id).where(User.username == "rider_c"))
     with w.app.state.session_factory() as s:
-        accounts.deactivate_user(s, user_id, w.app.state.clock())
+        accounts.deactivate_user(s, user_id, w.app.state.clock(), actor_id=None)
 
 
 def _account_flag(w):
@@ -308,7 +308,7 @@ def test_a_round_the_deactivation_missed_still_cannot_get_a_valid_plan(world, db
 
     def deactivate():
         with app.state.session_factory() as s:
-            accounts.deactivate_user(s, user_id, app.state.clock())
+            accounts.deactivate_user(s, user_id, app.state.clock(), actor_id=None)
 
     t = threading.Thread(target=deactivate)
     t.start()
