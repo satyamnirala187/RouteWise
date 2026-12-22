@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from ..config import Settings
 from ..deps import CurrentUser, get_db, get_now, get_settings, require_admin
+from ..history import round_label
 from ..importer import MAX_FILE_BYTES, parse_workbook
 from ..locations import LocationResult, manual_pin, resolve_link
 from ..models import Assignment, DeliveryRound, ImportBatch, Order
@@ -183,15 +184,15 @@ def discard_import(import_id: uuid.UUID, db: DBSession = Depends(get_db, scope="
 
 
 @router.get("/rounds")
-def list_rounds(db: DBSession = Depends(get_db, scope="function")) -> list[dict]:
+def list_rounds(db: DBSession = Depends(get_db, scope="function"), now: datetime = Depends(get_now)) -> list[dict]:
     rows = db.execute(
         select(DeliveryRound, func.count(Order.id),
                func.count(Order.id).filter(Order.location_state != "resolved"))
         .outerjoin(Order, Order.round_id == DeliveryRound.id)
         .group_by(DeliveryRound.id).order_by(DeliveryRound.created_at.desc())
     ).all()
-    return [{"id": str(r.id), "name": r.name, "created_at": r.created_at.isoformat(), "orders": n,
-             "needs_pin": pins} for r, n, pins in rows]
+    return [{"id": str(r.id), "name": r.name, "label": round_label(r.created_at, now)[0], "created_at": r.created_at.isoformat(),
+             "orders": n, "needs_pin": pins} for r, n, pins in rows]
 
 
 @router.get("/rounds/{round_id}/orders")

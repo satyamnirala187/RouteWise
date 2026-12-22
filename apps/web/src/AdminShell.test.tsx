@@ -37,13 +37,12 @@ describe("admin shell", () => {
     expect(within(main).getByRole("link", { name: "Prepare" }).getAttribute("href")).toBe("/admin/prepare?round=abc");   // round survives the redirect
   });
 
-  it("keeps the old screens reachable and shows no data on the Live and History placeholders", async () => {
+  it("keeps the old screens reachable from the shell", async () => {
     stubAdmin();
     open("/admin/live");
     const earlier = await screen.findByRole("navigation", { name: "Earlier screens" });
     expect(within(earlier).getAllByRole("link").map((a) => a.textContent)).toEqual(["Round setup", "Plan", "Import", "Office & riders"]);
     expect(screen.getByRole("heading", { name: "Live round." })).toBeTruthy();
-    expect(calls.filter((c) => c.includes("/api/admin"))).toEqual([]);   // nothing is fetched or invented
   });
 
   it("Log out asks the server to end the session and shows the log-in page", async () => {
