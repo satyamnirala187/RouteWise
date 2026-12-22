@@ -1,175 +1,182 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PrototypeApp from "./PrototypeApp";
-import { canGenerate, canIssue, confirmSnap, filterOrders, fixItem, generatePlan, issuePlan, liveSummary, nextAction, orderBlockers, readiness, riderStatus, scenario } from "./model";
+import { fixCount, HISTORY_LIMIT, importOrders, issuePlan, listedRounds, liveSummary, makePlan, maskPhone, nextStop, primary, empty, ROUNDS, routeOf, savePin, scenario, searchRound, setStatus, subtitle } from "./model";
 
 afterEach(cleanup);
 
 describe("prototype model", () => {
-  it("blocks planning until every order, rider and destination is fixed, and points at the next fix", () => {
-    let s = scenario("attention");
-    expect(canGenerate(s)).toBe(false);
-    expect(nextAction(s)).toMatchObject({ tab: "orders" });
-    s = generatePlan(s);
-    expect(s.plan.state).toBe("none");                      // refused while blocked
-    for (const f of s.fixQueue.filter((x) => x.severity === "error")) s = fixItem(s, f.id);
-    expect(orderBlockers(s)).toBe(0);
-    expect(nextAction(s).tab).toBe("riders");                // riders come next
+  it("moves the one Prepare action through the journey and pluralises the fix count", () => {
+    let s = empty();
+    expect(primary(s).label).toBe("Import orders");
+    s = importOrders(s);
+    expect(primary(s).label).toBe("Fix 1 order");
+    expect(subtitle(s)).toBe("6 orders · 2 riders · Plan not made");
+    s = savePin(s, "o2");
+    expect(primary(s).label).toBe("Make plan");
+    s = makePlan(s);
+    expect(primary(s).label).toBe("Issue routes");
+    expect(primary(issuePlan(s)).label).toBe("Open Live");
+    expect(primary({ ...importOrders(empty()), orders: importOrders(empty()).orders.map((o) => ({ ...o, pin: "fix" as const })) }).label).toBe("Fix 6 orders");
   });
 
-  it("needs every pin snap over the limit confirmed before the plan can be issued", () => {
-    let s = generatePlan(scenario("ready"));
-    expect(s.plan.state).toBe("ready");
-    expect(s.plan.snaps.length).toBeGreaterThan(0);
-    expect(canIssue(s)).toBe(false);
-    expect(issuePlan(s).plan.state).toBe("ready");           // still refused
-    for (const x of s.plan.snaps) s = confirmSnap(s, x.orderCode);
-    expect(issuePlan(s).plan.state).toBe("issued");
+  it("will not make a plan while a pin needs fixing, and splits stops three and three", () => {
+    const s = importOrders(empty());
+    expect(fixCount(s)).toBe(1);
+    expect(makePlan(s).plan).toBe("none");
+    const p = makePlan(savePin(s, "o2"));
+    expect(routeOf(p, "Asha").map((o) => o.name)).toEqual(["Ananya Sharma", "Rahul Verma", "Priya Singh"]);
+    expect(routeOf(p, "Rohan").map((o) => o.seq)).toEqual([1, 2, 3]);
+    expect(issuePlan(s).plan).toBe("none");   // only a ready plan can be issued
   });
 
-  it("marks an issued plan out of date when a fix changes the orders", () => {
-    const s = scenario("issued");
-    expect(readiness(s).find((c) => c.id === "plan")?.status).toBe("done");
-    const changed = fixItem({ ...s, fixQueue: [{ id: "x", row: 9, name: "Late row", severity: "error", imported: false, message: "m" }] }, "x");
-    expect(changed.plan.state).toBe("out_of_date");
-    expect(nextAction(changed).kind).toBe("reoptimize");
+  it("next stop: Pending first in route order; a Postponed stop returns only after every Pending one", () => {
+    let s = scenario("issued");
+    const asha = () => routeOf(s, "Asha");
+    expect(nextStop(asha())?.order.name).toBe("Ananya Sharma");
+    s = setStatus(s, "o1", "Completed", "18:12");
+    s = setStatus(s, "o2", "Postponed", "");
+    expect(nextStop(asha())).toMatchObject({ returning: false, order: { name: "Priya Singh" } });
+    s = setStatus(s, "o3", "Completed", "18:31");
+    expect(nextStop(asha())).toMatchObject({ returning: true, order: { name: "Rahul Verma" } });
+    s = setStatus(s, "o2", "Completed", "18:40");
+    expect(nextStop(asha())).toBeNull();
   });
 
-  it("lists exceptions first and never lets completed work hide them", () => {
-    const live = liveSummary(scenario("issued"));
-    expect(live.exceptions.length).toBeGreaterThanOrEqual(3);          // two postponed orders + one silent rider
-    expect(live.exceptions[0].id.startsWith("idle-")).toBe(true);
-    expect(live.riders[0].idle).toBe(true);                             // the silent rider sorts above riders who finished more
-    expect(live.completed + live.pending + live.postponed).toBe(live.total);
+  it("live: exceptions come first, riders out are listed only when nothing is wrong, complete says Nothing stuck", () => {
+    const prog = liveSummary(scenario("progress"));
+    expect(prog).toMatchObject({ completed: 4, total: 6, pending: 2, attention: 0 });
+    expect(prog.lines).toEqual([{ tone: "blue", text: "Rohan delivering" }]);
+    expect(prog.riders.map((r) => r.label)).toEqual(["Route complete", "Delivering"]);
+    const stuck = liveSummary(setStatus(scenario("progress"), "o5", "Postponed", ""));
+    expect(stuck.attention).toBe(1);
+    expect(stuck.lines[0]).toEqual({ tone: "amber", text: "Sana Khan postponed" });
+    const done = liveSummary(scenario("complete"));
+    expect(done).toMatchObject({ completed: 6, pending: 0, detail: "All deliveries completed." });
+    expect(done.lines).toEqual([{ tone: "green", text: "Nothing stuck" }]);
   });
 
-  it("filters orders by text and status", () => {
-    const { orders } = scenario("attention");
-    expect(filterOrders(orders, { query: "rw-2011", status: "All" })).toHaveLength(1);
-    expect(filterOrders(orders, { query: "", status: "Completed" })).toHaveLength(0);
-    expect(filterOrders(orders, { query: "", status: "Pending" })).toHaveLength(orders.length);
+  it("history lists only the last 15 rounds and search matches customer, rider or date", () => {
+    expect(ROUNDS.length).toBeGreaterThan(HISTORY_LIMIT);
+    expect(listedRounds()).toHaveLength(15);
+    const r = ROUNDS[0];
+    expect(searchRound(r, "")).toHaveLength(6);
+    expect(searchRound(r, "rahul")?.map((d) => d.name)).toEqual(["Rahul Verma"]);
+    expect(searchRound(r, "ROHAN")).toHaveLength(3);
+    expect(searchRound(r, "22 dec")).toHaveLength(6);      // a date match keeps the whole round
+    expect(searchRound(r, "zzz")).toBeNull();
   });
 
-  it("describes each rider with one plain status", () => {
-    const r = scenario("attention").riders;
-    expect(riderStatus(r[0])).toEqual({ text: "Ready", tone: "ok" });
-    expect(riderStatus(r[1]).text).toBe("Waiting for destination confirmation");
-    expect(riderStatus(r[2]).text).toMatch(/^Invited/);
-    expect(riderStatus(r[3])).toEqual({ text: "Deactivated", tone: "bad" });
-  });
+  it("masks the phone number like the reference", () => expect(maskPhone("9810000001")).toBe("98XXX XXXXX"));
 });
 
-describe("prototype workspace", () => {
+describe("prototype UI", () => {
   beforeEach(() => {
-    vi.stubGlobal("matchMedia", (q: string) => ({ matches: true, media: q, addEventListener() {}, removeEventListener() {} }));
     HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
     HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); this.dispatchEvent(new Event("close")); };
   });
-  afterEach(() => vi.unstubAllGlobals());
-  const mount = (path = "/prototype/overview") => render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/prototype/*" element={<PrototypeApp />} /></Routes></MemoryRouter>);
+  const mount = (path = "/prototype/prepare") => render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/prototype/*" element={<PrototypeApp />} /></Routes></MemoryRouter>);
+  const primaryBtn = () => screen.getByTestId("primary-action");
+  const pick = (v: string) => fireEvent.change(screen.getByLabelText("Prototype state"), { target: { value: v } });
 
-  it("opens on the overview, shows the prototype label and moves through every tab", () => {
+  it("has exactly Prepare, Live and History in the navigation and no Overview", () => {
     mount();
-    expect(screen.getByTestId("proto-strip").textContent).toMatch(/prototype/i);
-    expect(screen.getByRole("heading", { name: "Overview" })).toBeTruthy();
-    for (const [name, heading] of [["Orders", "Orders"], ["Riders", "Riders"], ["Plan", "Plan"], ["Live", "Live"]] as const) {
-      fireEvent.click(within(screen.getAllByRole("navigation", { name: "Workspace" })[0]).getByRole("link", { name }));
-      expect(screen.getByRole("heading", { name: heading, level: 1 })).toBeTruthy();
-      expect(screen.getByRole("main").textContent).not.toMatch(/prototype|simulated|synthetic|today /i);   // no explainer notes in page content
-    }
+    const nav = screen.getAllByRole("navigation", { name: "Workspace" })[0];
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Prepare", "Live", "History"]);
+    expect(screen.queryByText("Overview")).toBeNull();
   });
 
-  it("takes the contextual primary action from the top bar", () => {
+  it("walks Prepare: import, one Fix pin with a drawer, make plan, issue routes, open Live", () => {
     mount();
-    expect(screen.getByTestId("primary-action").textContent).toMatch(/^Fix 4 orders$/);
-    fireEvent.click(screen.getByTestId("primary-action"));
-    expect(screen.getByRole("heading", { name: "Orders", level: 1 })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Prepare the round.");
+    fireEvent.click(primaryBtn());                                        // Import orders -> sheet
+    fireEvent.click(screen.getByRole("button", { name: "Import 6" }));
+    expect(primaryBtn().textContent).toBe("Fix 1 order");
+    expect(screen.getAllByTestId("order-row")).toHaveLength(6);
+    fireEvent.click(primaryBtn());                                        // drawer
+    const save = screen.getByRole("button", { name: "Save pin" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);                                      // not confirmed until the pin is moved
+    fireEvent.keyDown(screen.getByRole("application"), { key: "ArrowRight" });
+    expect(screen.getByText("Pin confirmed")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save pin" }));
+    expect(primaryBtn().textContent).toBe("Make plan");
+    fireEvent.click(primaryBtn());
+    expect(screen.getByRole("region", { name: "Asha's route" })).toBeTruthy();
+    expect(primaryBtn().textContent).toBe("Issue routes");
+    fireEvent.click(primaryBtn());
+    expect(screen.getAllByText("Route issued")).toHaveLength(2);
+    expect(primaryBtn().textContent).toBe("Open Live");
+    fireEvent.click(primaryBtn());
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Live round.");
   });
 
-  it("offers no primary action that only opens the screen you are on", () => {
-    mount("/prototype/overview");
-    fireEvent.change(screen.getByLabelText("Prototype scenario"), { target: { value: "issued" } });
-    expect(screen.getByTestId("primary-action").textContent).toBe("Open live view");
-    fireEvent.click(screen.getByTestId("primary-action"));
-    expect(screen.queryByTestId("primary-action")).toBeNull();
-  });
-
-  it("renames the round in prototype state and refuses an empty name", () => {
+  it("Esc (close) leaves the order unchanged", () => {
     mount();
-    fireEvent.click(screen.getByRole("button", { name: "Rename round" }));
-    const box = screen.getByLabelText("Round name");
-    fireEvent.change(box, { target: { value: "  " } });
-    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
-    expect(screen.getByRole("alert").textContent).toContain("needs a name");
-    fireEvent.change(box, { target: { value: "Monday batch" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
-    expect(screen.getByTestId("round-name").textContent).toBe("Monday batch");
+    pick("fix");
+    fireEvent.click(screen.getByRole("button", { name: "Fix pin, Rahul Verma" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(primaryBtn().textContent).toBe("Fix 1 order");
   });
 
-  it("keeps Deactivate behind More and asks for confirmation; cancel changes nothing", () => {
-    mount("/prototype/riders");
-    expect(screen.queryByRole("button", { name: "Deactivate" })).toBeNull();           // secondary actions are hidden until More opens
-    const more = screen.getByRole("button", { name: "More actions for Asha" });
-    fireEvent.click(more);
-    expect(more.getAttribute("aria-expanded")).toBe("true");
-    fireEvent.keyDown(more, { key: "Escape" });
-    expect(screen.queryByRole("button", { name: "Deactivate" })).toBeNull();           // Escape closes it
-    fireEvent.click(more);
-    fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
-    expect(screen.getByRole("heading", { name: "Deactivate Asha?" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getAllByTestId("rider-row")[0].textContent).toContain("Ready");
-    fireEvent.click(screen.getByRole("button", { name: "More actions for Asha" }));
-    fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
-    fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
-    expect(screen.queryByText("Asha", { selector: "[data-testid=rider-row] p" })).toBeNull();   // moved out of the main list
-    expect(screen.getByTestId("deactivated-list").textContent).toContain("Asha");
-    expect(screen.getByTestId("announce").textContent).toContain("Asha deactivated");
+  it("History: shows 15 rounds, selecting changes the deliveries, search filters", () => {
+    mount("/prototype/history");
+    expect(within(screen.getByTestId("rounds")).getAllByRole("button")).toHaveLength(15);
+    fireEvent.click(screen.getByRole("button", { name: /Yesterday · Evening/ }));
+    expect(screen.getByRole("heading", { name: "Yesterday · Evening" })).toBeTruthy();
+    expect(screen.getByText("19 / 21 completed")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Search customer, rider or date"), { target: { value: "zzz" } });
+    expect(screen.getByText("No rounds match.")).toBeTruthy();
   });
 
-  it("shows the fix queue first and shows bulk assignment only after something is selected", () => {
-    mount("/prototype/orders");
-    expect(within(screen.getByTestId("fix-queue")).getAllByTestId("fix-item")).toHaveLength(4);   // the 4 errors; the warning sits in its own collapsed line
-    expect(screen.queryByRole("button", { name: "Assign" })).toBeNull();
-    expect(screen.queryByLabelText("Select RW-2001")).toBeNull();        // no checkboxes until you ask to select
-    fireEvent.click(screen.getByRole("button", { name: "Select orders" }));
-    expect(screen.queryByRole("button", { name: "Assign" })).toBeNull();
-    fireEvent.click(screen.getByLabelText("Select RW-2001"));
-    expect(screen.getByTestId("picked-count").textContent).toBe("1 selected");
-    expect(screen.getByRole("button", { name: "Assign" }).hasAttribute("disabled")).toBe(true);   // needs a rider first
+  it("Live shows the offline state with its time, never a live impression", () => {
+    mount("/prototype/live");
+    pick("stale");
+    expect(screen.getByText("Offline · showing 12:14")).toBeTruthy();
+    expect(screen.queryByText(/Auto-refresh on/)).toBeNull();
   });
 
-  it("validates the order editor", () => {
-    mount("/prototype/orders");
-    fireEvent.click(screen.getByRole("button", { name: "Edit RW-2001" }));
-    fireEvent.change(screen.getByLabelText("Contact"), { target: { value: "123" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save order" }));
-    expect(screen.getByRole("alert").textContent).toContain("10 digits");
-  });
+  describe("rider screen", () => {
+    it("Completed advances; Customer unavailable postpones with a polite toast and the stop returns; route complete at the end", () => {
+      vi.useFakeTimers();
+      mount();
+      pick("issued");
+      fireEvent.click(screen.getByRole("link", { name: "Rider screen" }));
+      expect(screen.getByTestId("next-name").textContent).toBe("Ananya Sharma");
+      expect(screen.getByText("Next stop · 1 of 3")).toBeTruthy();
+      expect(screen.getByText("Phone 98XXX XXXXX")).toBeTruthy();
+      const labels = ["Navigate", "Call", "Completed", "Customer unavailable"];
+      const order = [...screen.getByTestId("next-customer").parentElement!.querySelectorAll("a,button")].map((e) => e.textContent).filter((t) => labels.includes(t!));
+      expect(order).toEqual(labels);                                        // fixed action order
+      fireEvent.click(screen.getByTestId("next-completed"));
+      expect(screen.getByTestId("next-name").textContent).toBe("Rahul Verma");
+      fireEvent.click(screen.getByTestId("next-unavailable"));
+      expect(screen.getAllByRole("status").some((e) => e.textContent === "Postponed · will return" && e.getAttribute("aria-live") === "polite")).toBe(true);
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(screen.queryByText("Postponed · will return")).toBeNull();     // dismisses itself
+      expect(screen.getByTestId("next-name").textContent).toBe("Priya Singh");
+      expect(screen.getByText("Next stop · 2 of 3")).toBeTruthy();
+      fireEvent.click(screen.getByTestId("next-completed"));
+      expect(screen.getByText("Return stop")).toBeTruthy();
+      expect(screen.getByText("Postponed earlier")).toBeTruthy();
+      expect((screen.getByTestId("next-unavailable") as HTMLButtonElement).disabled).toBe(true);   // a returning stop cannot be postponed again
+      fireEvent.click(screen.getByTestId("next-completed"));
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Route complete");
+      expect(screen.getByText("3 / 3 delivered")).toBeTruthy();
+      vi.useRealTimers();
+    });
 
-  it("rider sample: Completed moves to the next stop, Customer unavailable postpones and can be undone, finishing shows No stops left", () => {
-    mount("/prototype/rider");
-    const name = () => screen.getByTestId("next-name").textContent;
-    expect(name()).toBe("Bhavna Sample");
-    expect(screen.getByTestId("next-call").getAttribute("href")).toMatch(/^tel:/);
-    expect(screen.getByTestId("next-navigate").getAttribute("href")).toMatch(/google\.com\/maps/);
-    fireEvent.click(screen.getByTestId("next-unavailable"));
-    expect(name()).toBe("Chirag Sample");
-    fireEvent.click(screen.getByRole("button", { name: /return RW-2002 to Pending/ }));
-    expect(name()).toBe("Bhavna Sample");                    // back to Pending, so first in route order again
-    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByTestId("next-completed"));   // Bhavna, Chirag, Divya
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("No stops left");   // Esha stays Postponed
-  });
-
-  it("rider sample: the offline line and the update banner show only when asked", () => {
-    mount("/prototype/rider");
-    expect(screen.queryByText(/Offline · saved route/)).toBeNull();
-    expect(screen.queryByTestId("shell-update")).toBeNull();
-    fireEvent.click(screen.getByLabelText("Offline"));
-    fireEvent.click(screen.getByTestId("show-banner"));
-    expect(screen.getByText(/Offline · saved route from 09:30/)).toBeTruthy();
-    expect(screen.getByTestId("shell-update")).toBeTruthy();
-    expect(screen.getByTestId("rider-body").className).toContain("pb-28");
+    it("offline shows the saved-route status and counts queued actions until back online", () => {
+      mount();
+      pick("issued");
+      fireEvent.click(screen.getByRole("link", { name: "Rider screen" }));
+      fireEvent.click(screen.getByLabelText("Offline"));
+      expect(screen.getByText("Offline · saved route from 09:30")).toBeTruthy();
+      fireEvent.click(screen.getByTestId("next-completed"));
+      expect(screen.getByText("Offline · saved route from 09:30 · 1 queued")).toBeTruthy();
+      fireEvent.click(screen.getByLabelText("Offline"));
+      expect(screen.getByText("Online")).toBeTruthy();
+    });
   });
 });

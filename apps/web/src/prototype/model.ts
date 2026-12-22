@@ -1,241 +1,155 @@
-// PROTOTYPE ONLY (Step 2A). Everything here is synthetic and lives in memory: no API call, no storage, nothing is sent.
-// The workspace screens read this model; the pure functions below hold the logic that decides what each screen says.
-import type { ConfirmationState, Status, Vehicle } from "../api";
+// PROTOTYPE ONLY. Synthetic state and the pure rules behind the handover UI (Prepare, Live, History, Rider). Nothing here calls an API.
+// Distances and times are made-up numbers; there is no real routing in the prototype.
 
-export type TabId = "overview" | "orders" | "riders" | "plan" | "live";
-export const TABS: { id: TabId; label: string }[] = [
-  { id: "overview", label: "Overview" }, { id: "orders", label: "Orders" }, { id: "riders", label: "Riders" },
-  { id: "plan", label: "Plan" }, { id: "live", label: "Live" },
-];
+export type RiderName = "Asha" | "Rohan";
+export type Status = "Pending" | "Completed" | "Postponed";
+export type Plan = "none" | "ready" | "issued";
+export type Order = { id: string; name: string; area: string; product: string; phone: string; pin: "ok" | "fix"; rider: RiderName | null; seq: number; status: Status; doneAt: string | null };
+export type State = { orders: Order[]; plan: Plan; stale: boolean; staleAt: string };
+export type Ctx = { s: State; update: (f: (s: State) => State) => void };
 
-export type Pin = "ok" | "outside" | "needs_pin";
-export interface POrder {
-  id: string; code: string; row: number; name: string; product: string; contact: string;
-  status: Status; riderId: string | null; pin: Pin; group: string | null; samePinWith: string | null;
+export const RIDERS = [{ name: "Asha", where: "Home" }, { name: "Rohan", where: "Office" }] as const;
+export const ROUTE_STATS: Record<RiderName, string> = { Asha: "4.2 km · 38 min", Rohan: "5.1 km · 44 min" };
+
+/** The sample import file. Customers share their location, so every row is normally Ready; Rahul is the one rare Fix pin example. */
+export const FILE = {
+  name: "customers-today.xlsx",
+  rows: [
+    { name: "Ananya Sharma", area: "Kamla Nagar", product: "Notebook set", phone: "9810000001", pin: "ok" },
+    { name: "Rahul Verma", area: "GTB Nagar", product: "Water bottle", phone: "9810000002", pin: "fix" },
+    { name: "Priya Singh", area: "Hudson Lane", product: "Desk lamp", phone: "9810000003", pin: "ok" },
+    { name: "Kabir Malhotra", area: "Model Town", product: "Backpack", phone: "9810000004", pin: "ok" },
+    { name: "Sana Khan", area: "Vijay Nagar", product: "Headphones", phone: "9810000005", pin: "ok" },
+    { name: "Arjun Mehta", area: "Kingsway Camp", product: "Shoes", phone: "9810000006", pin: "ok" },
+  ],
+} as const;
+
+export const empty = (): State => ({ orders: [], plan: "none", stale: false, staleAt: "12:14" });
+export const importOrders = (s: State): State => ({
+  ...s, plan: "none",
+  orders: FILE.rows.map((r, i) => ({ ...r, id: `o${i + 1}`, rider: null, seq: 0, status: "Pending" as Status, doneAt: null })),
+});
+
+export const fixCount = (s: State) => s.orders.filter((o) => o.pin === "fix").length;
+export const savePin = (s: State, id: string): State => ({ ...s, orders: s.orders.map((o) => (o.id === id ? { ...o, pin: "ok" } : o)) });
+
+/** Asha takes the first half in file order, Rohan the rest; stop numbers restart for each rider. */
+export function makePlan(s: State): State {
+  if (s.plan !== "none" || s.orders.length === 0 || fixCount(s) > 0) return s;
+  const half = Math.ceil(s.orders.length / 2);
+  return { ...s, plan: "ready", orders: s.orders.map((o, i) => ({ ...o, rider: i < half ? "Asha" : "Rohan", seq: i < half ? i + 1 : i - half + 1 })) };
 }
-/** A row of the fix queue. `imported: false` is a rejected row (its order does not exist yet); `severity: "error"` blocks planning. */
-export interface FixItem { id: string; row: number; name: string; severity: "error" | "warning"; message: string; imported: boolean; orderId?: string }
-export type AccountState = "active" | "invited" | "deactivated";
-export interface PRider {
-  id: string; name: string; username: string; vehicle: Vehicle; capacity: number; account: AccountState;
-  inRound: boolean; confirmation: ConfirmationState; lastSeenMin: number | null;  // minutes since the rider last reached the server
-}
-export interface Snap { orderCode: string; meters: number; confirmed: boolean }
-export type PlanState = "none" | "ready" | "issued" | "out_of_date";
-export interface RiderPlan { stops: number; km: number; minutes: number }
-export interface PPlan { state: PlanState; snaps: Snap[]; perRider: Record<string, RiderPlan>; note?: string }
-export interface ProtoState {
-  scenario: ScenarioId; roundName: string; fileName: string; totalRows: number;
-  orders: POrder[]; fixQueue: FixItem[]; riders: PRider[]; plan: PPlan;
-  lastUpdated: number; stale: boolean;   // epoch ms of the last (simulated) live read; stale = the read is failing
-}
+export const issuePlan = (s: State): State => (s.plan === "ready" ? { ...s, plan: "issued" } : s);
 
-export const SNAP_CONFIRM_M = 200;  // a pin that snaps further than this to the road needs the admin's confirmation (prototype rule)
-
-// ---- derivations (pure; unit-tested) ----------------------------------------------------------------------------------
-
-export type Check = { id: "orders" | "riders" | "destinations" | "plan"; label: string; status: "done" | "blocked" | "warning" | "pending"; detail: string; tab: TabId };
-
-const participating = (s: ProtoState) => s.riders.filter((r) => r.inRound);
-const pinBlockers = (s: ProtoState) => s.orders.filter((o) => o.pin !== "ok").length;
-export const rejectedRows = (s: ProtoState) => s.fixQueue.filter((f) => !f.imported && f.severity === "error").length;
-export const orderBlockers = (s: ProtoState) => rejectedRows(s) + pinBlockers(s);
-export const warningCount = (s: ProtoState) => s.fixQueue.filter((f) => f.severity === "warning").length;
-export const accountBlockers = (s: ProtoState) => participating(s).filter((r) => r.account !== "active").length;
-export const unconfirmed = (s: ProtoState) => participating(s).filter((r) => r.account === "active" && r.confirmation !== "confirmed").length;
-export const unconfirmedSnaps = (s: ProtoState) => s.plan.snaps.filter((x) => !x.confirmed).length;
-export const planBlockers = (s: ProtoState) => orderBlockers(s) + accountBlockers(s) + unconfirmed(s);
-export const canGenerate = (s: ProtoState) => planBlockers(s) === 0;
-/** Issuing needs a ready plan and every snap over the limit confirmed. */
-export const canIssue = (s: ProtoState) => s.plan.state === "ready" && unconfirmedSnaps(s) === 0;
-
-export function readiness(s: ProtoState): Check[] {
-  const ob = orderBlockers(s), ab = accountBlockers(s), un = unconfirmed(s), ps = participating(s);
-  const planStatus: Check["status"] = s.plan.state === "issued" ? "done" : s.plan.state === "out_of_date" ? "blocked"
-    : s.plan.state === "ready" ? (unconfirmedSnaps(s) > 0 ? "warning" : "pending") : "pending";
-  const planDetail = { none: planBlockers(s) ? "Waiting on the items above." : "Ready to generate.",
-    ready: unconfirmedSnaps(s) ? `${unconfirmedSnaps(s)} pin(s) to confirm.` : "Ready to issue.",
-    issued: "Issued.", out_of_date: s.plan.note ?? "Changed after issuing." }[s.plan.state];
-  return [
-    { id: "orders", label: "Orders valid", status: ob ? "blocked" : "done", tab: "orders",
-      detail: ob ? `${ob} to fix.` : `${s.orders.length} orders${warningCount(s) ? `, ${warningCount(s)} warning(s)` : ""}.` },
-    { id: "riders", label: "Riders ready", status: ab ? "blocked" : "done", tab: "riders",
-      detail: ab ? `${ab} of ${ps.length} not ready.` : `${ps.length} riders.` },
-    { id: "destinations", label: "Destinations confirmed", status: un ? "blocked" : ab ? "pending" : "done", tab: "riders",
-      detail: un ? `${un} not confirmed.` : ab ? "Waiting for riders." : "All confirmed." },
-    { id: "plan", label: "Plan generated and issued", status: planStatus, tab: "plan", detail: planDetail },
-  ];
+export type Primary = { kind: "import" | "fix" | "make" | "issue" | "live"; label: string };
+/** The one header action for Prepare, in the order the work has to happen. */
+export function primary(s: State): Primary {
+  const n = fixCount(s);
+  if (s.orders.length === 0) return { kind: "import", label: "Import orders" };
+  if (n > 0) return { kind: "fix", label: `Fix ${n} order${n > 1 ? "s" : ""}` };
+  if (s.plan === "none") return { kind: "make", label: "Make plan" };
+  if (s.plan === "ready") return { kind: "issue", label: "Issue routes" };
+  return { kind: "live", label: "Open Live" };
 }
 
-export type RoundStatus = { label: string; tone: "neutral" | "warn" | "ok" | "bad" };
-export function roundStatus(s: ProtoState): RoundStatus {
-  if (s.plan.state === "issued") return { label: s.stale ? "Live · data stale" : "Live", tone: s.stale ? "warn" : "ok" };
-  if (s.plan.state === "out_of_date") return { label: "Plan out of date", tone: "bad" };
-  if (s.plan.state === "ready") return { label: "Plan ready", tone: "warn" };
-  return planBlockers(s) ? { label: "Setting up", tone: "warn" } : { label: "Ready to plan", tone: "neutral" };
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+export function subtitle(s: State): string {
+  if (s.orders.length === 0) return `No orders yet · ${plural(RIDERS.length, "rider")}`;
+  const plan = s.plan === "none" ? "Plan not made" : s.plan === "ready" ? "Plan ready" : "Plan issued";
+  return `${plural(s.orders.length, "order")} · ${plural(RIDERS.length, "rider")} · ${plan}`;
 }
-
-export type Next = { kind: "go" | "generate" | "issue" | "reoptimize"; label: string; tab: TabId; why: string };
-/** The one thing to do now, in the order the work has to happen. */
-export function nextAction(s: ProtoState): Next {
-  const ob = orderBlockers(s), ab = accountBlockers(s), un = unconfirmed(s);
-  if (s.plan.state === "out_of_date") return { kind: "reoptimize", label: "Re-optimize routes", tab: "plan", why: s.plan.note ?? "The issued plan no longer matches the orders." };
-  if (s.plan.state === "issued") return { kind: "go", label: "Open live view", tab: "live", why: "The plan is issued. Watch progress and exceptions." };
-  if (ob) return { kind: "go", label: `Fix ${ob} order${ob > 1 ? "s" : ""}`, tab: "orders", why: "Planning is blocked until these orders have a valid pin." };
-  if (ab) return { kind: "go", label: `Sort out ${ab} rider account${ab > 1 ? "s" : ""}`, tab: "riders", why: "These riders are invited or deactivated and cannot take part." };
-  if (un) return { kind: "go", label: `Chase ${un} confirmation${un > 1 ? "s" : ""}`, tab: "riders", why: "Planning needs every rider's confirmed destination." };
-  if (s.plan.state === "none") return { kind: "generate", label: "Generate plan", tab: "plan", why: "Everything is ready." };
-  if (unconfirmedSnaps(s)) return { kind: "go", label: "Review pin snaps", tab: "plan", why: `${unconfirmedSnaps(s)} pin(s) snapped over ${SNAP_CONFIRM_M} m to the road.` };
-  return { kind: "issue", label: "Issue plan to riders", tab: "plan", why: "The plan is ready and every snap is confirmed." };
-}
-
-export function filterOrders(orders: POrder[], q: { query: string; status: Status | "All" }): POrder[] {
-  const t = q.query.trim().toLowerCase();
-  return orders.filter((o) => (q.status === "All" || o.status === q.status) && (!t || `${o.code} ${o.name} ${o.product} ${o.contact}`.toLowerCase().includes(t)));
-}
-
-/** One plain sentence per rider: the only status the Riders page shows. */
-export function riderStatus(r: PRider): { text: string; tone: "ok" | "warn" | "bad" } {
-  if (r.account === "deactivated") return { text: "Deactivated", tone: "bad" };
-  if (r.account === "invited") return { text: "Invited, has not signed in yet", tone: "warn" };
-  if (!r.inRound) return { text: "Not in this round", tone: "warn" };
-  if (r.confirmation === "outdated") return { text: "Destination changed, needs confirming", tone: "warn" };
-  if (r.confirmation !== "confirmed") return { text: "Waiting for destination confirmation", tone: "warn" };
-  return { text: "Ready", tone: "ok" };
-}
-
-export interface RiderLive { rider: PRider; pending: number; postponed: number; completed: number; total: number; idle: boolean }
-export interface LiveSummary { pending: number; postponed: number; completed: number; total: number; exceptions: { id: string; text: string; tone: "warn" | "bad" }[]; riders: RiderLive[] }
-export const IDLE_MIN = 30;
-/** Exceptions come first: postponed orders and riders silent for IDLE_MIN+ minutes with work left. Completed work never hides them. */
-export function liveSummary(s: ProtoState): LiveSummary {
-  const by = (id: string, st: Status) => s.orders.filter((o) => o.riderId === id && o.status === st).length;
-  const riders = participating(s).map((r): RiderLive => {
-    const pending = by(r.id, "Pending"), postponed = by(r.id, "Postponed"), completed = by(r.id, "Completed");
-    return { rider: r, pending, postponed, completed, total: pending + postponed + completed, idle: (r.lastSeenMin ?? 0) >= IDLE_MIN && pending > 0 };
-  });
-  const exceptions: LiveSummary["exceptions"] = [];
-  for (const r of riders) if (r.idle) exceptions.push({ id: `idle-${r.rider.id}`, tone: "bad", text: `${r.rider.name} has not reached the server for ${r.rider.lastSeenMin} min and still has ${r.pending} Pending.` });
-  for (const o of s.orders.filter((x) => x.status === "Postponed")) {
-    const n = s.riders.find((r) => r.id === o.riderId)?.name ?? "A rider";
-    exceptions.push({ id: `post-${o.id}`, tone: "warn", text: `${o.code} (${o.name}) was postponed by ${n}.` });
-  }
-  riders.sort((a, b) => Number(b.idle) - Number(a.idle) || b.postponed - a.postponed || a.rider.name.localeCompare(b.rider.name));
-  const sum = (k: "pending" | "postponed" | "completed") => riders.reduce((n, r) => n + r[k], 0);
-  return { pending: sum("pending"), postponed: sum("postponed"), completed: sum("completed"), total: riders.reduce((n, r) => n + r.total, 0), exceptions, riders };
-}
-
-// ---- mock actions (pure) ----------------------------------------------------------------------------------------------
-
-/** Mock planning: fill riders in order up to their capacity. Distance and time are a made-up formula, labelled as such in the UI. */
-export function generatePlan(s: ProtoState): ProtoState {
-  if (!canGenerate(s)) return s;
-  const riders = participating(s);
-  const left = new Map(riders.map((r) => [r.id, r.capacity]));
-  const orders = s.orders.map((o) => {
-    if (o.status !== "Pending") return o;
-    const r = riders.find((x) => (left.get(x.id) ?? 0) > 0);
-    if (!r) return { ...o, riderId: null };
-    left.set(r.id, left.get(r.id)! - 1);
-    return { ...o, riderId: r.id };
-  });
-  const perRider = Object.fromEntries(riders.map((r) => {
-    const stops = orders.filter((o) => o.riderId === r.id).length;
-    return [r.id, { stops, km: Math.round(stops * 1.1 * 10) / 10, minutes: stops * 4 }];
-  }));
-  const snaps = orders.filter((o) => o.pin === "ok").slice(6, 8).map((o, i) => ({ orderCode: o.code, meters: i ? 410 : 340, confirmed: false }));
-  return { ...s, orders, plan: { state: "ready", snaps, perRider } };
-}
-export const issuePlan = (s: ProtoState): ProtoState => (canIssue(s) ? { ...s, plan: { ...s.plan, state: "issued" }, lastUpdated: Date.now() } : s);
-export const confirmSnap = (s: ProtoState, code: string): ProtoState =>
-  ({ ...s, plan: { ...s.plan, snaps: s.plan.snaps.map((x) => (x.orderCode === code ? { ...x, confirmed: true } : x)) } });
-export const renameRound = (s: ProtoState, name: string): ProtoState => (name.trim() ? { ...s, roundName: name.trim().slice(0, 80) } : s);
-
-/** Fixing a queue item: a rejected row becomes an order; a pin problem becomes a good pin. An issued plan is then out of date. */
-export function fixItem(s: ProtoState, id: string): ProtoState {
-  const item = s.fixQueue.find((f) => f.id === id);
-  if (!item) return s;
-  let orders = s.orders;
-  if (!item.imported) {
-    const n = orders.length + 1;
-    orders = [...orders, { id: `o${100 + item.row}`, code: `RW-${2000 + n}`, row: item.row, name: item.name, product: "Synthetic parcel", contact: "0000003 0099", status: "Pending", riderId: null, pin: "ok", group: null, samePinWith: null }];
-  } else if (item.orderId) orders = orders.map((o) => (o.id === item.orderId ? { ...o, pin: "ok" } : o));
-  const stale = s.plan.state === "issued" || s.plan.state === "ready";
-  return { ...s, orders, fixQueue: s.fixQueue.filter((f) => f.id !== id),
-    plan: stale ? { ...s.plan, state: "out_of_date", note: `${item.name} (row ${item.row}) was fixed after the plan was made.` } : s.plan };
-}
-export const assignOrders = (s: ProtoState, ids: string[], riderId: string): ProtoState =>
-  ({ ...s, orders: s.orders.map((o) => (ids.includes(o.id) && o.status === "Pending" ? { ...o, riderId } : o)) });
-export const groupOrders = (s: ProtoState, a: string, b: string): ProtoState =>
-  ({ ...s, orders: s.orders.map((o) => (o.id === a || o.id === b ? { ...o, group: `g-${a}-${b}` } : o)) });
-export const patchOrder = (s: ProtoState, id: string, p: Partial<Pick<POrder, "name" | "product" | "contact" | "status">>): ProtoState =>
-  ({ ...s, orders: s.orders.map((o) => (o.id === id ? { ...o, ...p } : o)) });
-export const patchRider = (s: ProtoState, id: string, p: Partial<PRider>): ProtoState =>
-  ({ ...s, riders: s.riders.map((r) => (r.id === id ? { ...r, ...p } : r)) });
-export const pendingOf = (s: ProtoState, riderId: string) => s.orders.filter((o) => o.riderId === riderId && o.status === "Pending").length;
-export function inviteRider(s: ProtoState, name: string, username: string, vehicle: Vehicle): ProtoState {
-  const n = name.trim(), u = username.trim().toLowerCase();
-  if (!n || !/^[a-z0-9_]{3,30}$/.test(u) || s.riders.some((r) => r.username === u)) return s;
-  return { ...s, riders: [...s.riders, { id: `r${s.riders.length + 1}`, name: n, username: u, vehicle, capacity: 8, account: "invited", inRound: true, confirmation: "not_confirmed", lastSeenMin: null }] };
-}
-
-// ---- scenarios --------------------------------------------------------------------------------------------------------
-
-export type ScenarioId = "attention" | "ready" | "plan_ready" | "issued" | "out_of_date" | "offline";
-export const SCENARIOS: { id: ScenarioId; label: string }[] = [
-  { id: "attention", label: "Setting up: needs attention" }, { id: "ready", label: "Ready to plan" }, { id: "plan_ready", label: "Plan ready (snap warning)" },
-  { id: "issued", label: "Plan issued: live" }, { id: "out_of_date", label: "Plan out of date" }, { id: "offline", label: "Live: stale / offline" },
-];
-
-const NAMES = ["Anil", "Bhavna", "Chirag", "Divya", "Esha", "Farid", "Geeta", "Harsh", "Ira", "Jatin", "Kavya", "Lakshman", "Meera", "Nikhil", "Om", "Pooja", "Qadir", "Rhea", "Sunil", "Tara", "Uma"];
-const mkOrders = (n: number): POrder[] => Array.from({ length: n }, (_, i) => ({
-  id: `o${i + 1}`, code: `RW-${2001 + i}`, row: i + 2, name: `${NAMES[i % NAMES.length]} Sample`, product: `Synthetic parcel ${i + 1}`,
-  contact: `0000003 ${String(i + 1).padStart(4, "0")}`, status: "Pending", riderId: null, pin: "ok", group: null, samePinWith: null,
-}));
-const riders = (): PRider[] => [
-  { id: "r1", name: "Asha", username: "asha_sample", vehicle: "scooter", capacity: 9, account: "active", inRound: true, confirmation: "confirmed", lastSeenMin: 2 },
-  { id: "r2", name: "Bilal", username: "bilal_sample", vehicle: "bike", capacity: 8, account: "active", inRound: true, confirmation: "confirmed", lastSeenMin: 5 },
-  { id: "r3", name: "Chitra", username: "chitra_sample", vehicle: "scooter", capacity: 8, account: "active", inRound: true, confirmation: "confirmed", lastSeenMin: 3 },
-  { id: "r4", name: "Dev", username: "dev_sample", vehicle: "bike", capacity: 8, account: "deactivated", inRound: false, confirmation: "not_confirmed", lastSeenMin: 4000 },
-];
-const flag = (o: POrder, id: string, severity: FixItem["severity"], message: string): FixItem =>
-  ({ id, row: o.row, name: o.name, severity, imported: true, orderId: o.id, message });
-const NOW = Date.parse("2026-12-22T14:32:00+05:30");
-
-function base(scenario: ScenarioId): ProtoState {
-  const orders = mkOrders(21);
-  orders[2].samePinWith = "RW-2004"; orders[3].samePinWith = "RW-2003";
-  return { scenario, roundName: "Import 22 Dec 2026 09:10 IST — orders-sample.xlsx", fileName: "orders-sample.xlsx", totalRows: 23, orders, riders: riders(), lastUpdated: NOW, stale: false,
-    fixQueue: [flag(orders[12], "f1", "warning", "Contact has 9 digits; check that the number is complete.")],
-    plan: { state: "none", snaps: [], perRider: {} } };
-}
-
-export function scenario(id: ScenarioId): ProtoState {
-  let s = base(id);
-  if (id === "attention") {
-    s.orders[10].pin = "outside"; s.orders[16].pin = "needs_pin";
-    s.riders[1].confirmation = "not_confirmed"; s.riders[2] = { ...s.riders[2], account: "invited", confirmation: "not_confirmed", lastSeenMin: null };
-    s.fixQueue = [
-      { id: "f2", row: 24, name: "Rejected row 24", severity: "error", imported: false, message: "Location is missing. Row not imported." },
-      { id: "f3", row: 25, name: "Rejected row 25", severity: "error", imported: false, message: "Contact looks like Excel scientific notation (9.87E+09); digits are lost. Row not imported." },
-      flag(s.orders[10], "f4", "error", "Pin is outside the DU North Campus service area; check it."),
-      flag(s.orders[16], "f5", "error", "Location needs a pin: not a Google Maps link."),
-      ...s.fixQueue,
-    ];
-    return s;
-  }
-  if (id === "ready") return s;
-  s = generatePlan(s);
-  if (id === "plan_ready") return s;
-  s = issuePlan({ ...s, plan: { ...s.plan, snaps: s.plan.snaps.map((x) => ({ ...x, confirmed: true })) } });
-  // progress: Asha mostly done, Bilal part way, Chitra has not been heard from for 47 min
-  const done = (rid: string, k: number, post = 0) => {
-    let c = 0, p = 0;
-    s.orders = s.orders.map((o) => (o.riderId !== rid ? o : c < k ? (c++, { ...o, status: "Completed" as Status }) : p < post ? (p++, { ...o, status: "Postponed" as Status }) : o));
+export function flowCards(s: State): { orders: string; riders: string; plan: string } {
+  const n = fixCount(s);
+  return {
+    orders: s.orders.length === 0 ? "0 orders" : n > 0 ? `${n} needs fixing` : `${s.orders.length} ready`,
+    riders: s.orders.length === 0 ? plural(RIDERS.length, "rider") : `${RIDERS.length} ready`,
+    plan: s.plan === "none" ? "Waiting" : s.plan === "ready" ? "Ready to issue" : "Issued",
   };
-  done("r1", 5, 1); done("r2", 3, 1); done("r3", 0);
-  s.riders = s.riders.map((r) => (r.id === "r3" ? { ...r, lastSeenMin: 47 } : r));
-  if (id === "out_of_date") s.plan = { ...s.plan, state: "out_of_date", note: "RW-2005's pin was edited after the plan was issued." };
-  if (id === "offline") { s.stale = true; s.lastUpdated = Date.parse("2026-12-22T14:02:00+05:30"); }
-  return s;
+}
+
+export const routeOf = (s: State, rider: RiderName) => s.orders.filter((o) => o.rider === rider).sort((a, b) => a.seq - b.seq);
+/** The next stop is the first Pending one in route order; Postponed stops come back only after every Pending stop is done. */
+export function nextStop(stops: Order[]): { order: Order; returning: boolean } | null {
+  const pending = stops.find((o) => o.status === "Pending");
+  if (pending) return { order: pending, returning: false };
+  const back = stops.find((o) => o.status === "Postponed");
+  return back ? { order: back, returning: true } : null;
+}
+export const doneCount = (stops: Order[]) => stops.filter((o) => o.status === "Completed").length;
+export const setStatus = (s: State, id: string, status: Status, at: string): State => ({
+  ...s, orders: s.orders.map((o) => (o.id === id ? { ...o, status, doneAt: status === "Completed" ? at : null } : o)),
+});
+/** "98XXX XXXXX": the rider sees the number masked; the Call button still dials the full one. */
+export const maskPhone = (p: string) => (p.length >= 5 ? `${p.slice(0, 2)}XXX ${"X".repeat(Math.max(p.length - 5, 0))}` : "XXXXX");
+
+export type Tone = "green" | "amber" | "blue" | "red";
+export type Live = {
+  total: number; completed: number; pending: number; attention: number;
+  riders: { name: RiderName; done: number; total: number; label: string; tone: Tone }[];
+  lines: { tone: Tone; text: string }[]; detail: string | null;
+};
+/** Exceptions (postponed stops) come first; riders still out are listed only when nothing is wrong. */
+export function liveSummary(s: State): Live {
+  const completed = s.orders.filter((o) => o.status === "Completed").length, total = s.orders.length;
+  const riders = RIDERS.map((r) => {
+    const stops = routeOf(s, r.name), done = doneCount(stops);
+    const complete = stops.length > 0 && done === stops.length;
+    return { name: r.name, done, total: stops.length, label: complete ? "Route complete" : done === 0 ? "Waiting" : "Delivering", tone: (complete ? "green" : "blue") as Tone };
+  });
+  const lines: Live["lines"] = s.orders.filter((o) => o.status === "Postponed").map((o) => ({ tone: "amber" as Tone, text: `${o.name} postponed` }));
+  const complete = total > 0 && completed === total;
+  if (lines.length === 0 && !complete) for (const r of riders) if (r.total > 0 && r.done < r.total) lines.push({ tone: "blue", text: `${r.name} ${r.done === 0 ? "waiting" : "delivering"}` });
+  if (complete) lines.push({ tone: "green", text: "Nothing stuck" });
+  return { total, completed, pending: total - completed, attention: s.orders.filter((o) => o.status === "Postponed").length, riders, lines, detail: complete ? "All deliveries completed." : null };
+}
+
+export type ScenarioId = "start" | "fix" | "ready" | "plan" | "issued" | "progress" | "complete" | "stale";
+export const SCENARIOS: { id: ScenarioId; label: string; page: "prepare" | "live" }[] = [
+  { id: "start", label: "Prepare: empty", page: "prepare" }, { id: "fix", label: "Prepare: one Fix pin", page: "prepare" },
+  { id: "ready", label: "Prepare: all ready", page: "prepare" }, { id: "plan", label: "Plan ready", page: "prepare" },
+  { id: "issued", label: "Plan issued", page: "prepare" }, { id: "progress", label: "Live: in progress", page: "live" },
+  { id: "complete", label: "Live: complete", page: "live" }, { id: "stale", label: "Live: offline", page: "live" },
+];
+export function scenario(id: ScenarioId): State {
+  let s = empty();
+  if (id === "start") return s;
+  s = importOrders(s);
+  if (id === "fix") return s;
+  s = savePin(s, "o2");
+  if (id === "ready") return s;
+  s = makePlan(s);
+  if (id === "plan") return s;
+  s = issuePlan(s);
+  if (id === "issued") return s;
+  const ids = ["o1", "o2", "o3", "o4", "o5", "o6"].slice(0, id === "complete" ? 6 : 4);   // Asha's three, then Rohan's first
+  ids.forEach((oid, i) => { s = setStatus(s, oid, "Completed", `18:${String(12 + i * 8).padStart(2, "0")}`); });
+  return id === "stale" ? { ...s, stale: true } : s;
+}
+
+// History: the last 15 rounds only. The dataset holds 17 so the limit is visible; older rounds are never deleted, only not listed.
+export type Round = { id: string; name: string; date: string; orders: number; completed: number; rows: { time: string; name: string; rider: RiderName }[] };
+export const HISTORY_LIMIT = 15;
+const NAMES = FILE.rows.map((r) => r.name);
+function round(i: number, name: string, date: string, orders: number, completed: number): Round {
+  const evening = name.includes("Evening");
+  return { id: `r${i}`, name, date, orders, completed, rows: Array.from({ length: completed }, (_, k) => {
+    const m = k * 7 + 12;
+    return { time: `${String((evening ? 17 : 9) + Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`, name: NAMES[(k + i) % NAMES.length], rider: (k % 2 === 0 ? "Asha" : "Rohan") as RiderName };
+  }) };
+}
+export const ROUNDS: Round[] = [
+  round(0, "Today · Evening", "22 Dec 2026", 6, 6), round(1, "Today · Morning", "22 Dec 2026", 18, 18),
+  round(2, "Yesterday · Evening", "21 Dec 2026", 21, 19), round(3, "Yesterday · Morning", "21 Dec 2026", 16, 16),
+  ...Array.from({ length: 13 }, (_, k) => round(k + 4, `${20 - Math.floor(k / 2)} Dec · ${k % 2 === 0 ? "Evening" : "Morning"}`, `${20 - Math.floor(k / 2)} Dec 2026`, 12 + k, 12 + k)),
+];
+ROUNDS[0].rows = FILE.rows.map((r, i) => ({ time: ["18:12", "18:24", "18:31", "18:40", "18:52", "19:05"][i], name: r.name, rider: (i % 2 === 0 ? "Asha" : "Rohan") as RiderName }));
+export const listedRounds = () => ROUNDS.slice(0, HISTORY_LIMIT);
+
+/** Search matches a customer, a rider or a date. A round whose name or date matches keeps all its rows; null means no match. */
+export function searchRound(r: Round, q: string): Round["rows"] | null {
+  const k = q.trim().toLowerCase();
+  if (!k) return r.rows;
+  if (`${r.name} ${r.date}`.toLowerCase().includes(k)) return r.rows;
+  const hit = r.rows.filter((d) => `${d.name} ${d.rider}`.toLowerCase().includes(k));
+  return hit.length ? hit : null;
 }
