@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Navigate, Route, Routes, useNavigate } from "react-router";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { loadSession, logout, type SessionInfo } from "./api";
+import AdminShell from "./components/AdminShell";
 import Shell from "./components/Shell";
 import ConnectPage from "./pages/ConnectPage";
 import ImportPage from "./pages/ImportPage";
@@ -10,6 +11,12 @@ import PlanPage from "./pages/PlanPage";
 import RiderPage from "./pages/RiderPage";
 import RoundSetupPage from "./pages/RoundSetupPage";
 import SettingsPage from "./pages/SettingsPage";
+import { PageHeader } from "./ui/primitives";
+
+// M1 placeholders: the pages arrive in M3 (Live) and M2 (History). No data, no mock content.
+const Soon = ({ eyebrow, title }: { eyebrow: string; title: string }) => <PageHeader eyebrow={eyebrow} title={title} subtitle="Not available yet." />;
+// The old /admin address keeps working and keeps the selected round.
+function ToPrepare() { const { search } = useLocation(); return <Navigate to={{ pathname: "/admin/prepare", search }} replace />; }
 
 // Route guards only choose which screen to show. Every permission is enforced by the API.
 export default function App() {
@@ -51,16 +58,19 @@ export default function App() {
     return <p className="p-6 text-slate-500" role="status">Loading…</p>;
   }
 
-  const home = session?.role === "admin" ? "/admin" : session?.role === "rider" ? "/rider" : "/login";
+  const home = session?.role === "admin" ? "/admin/prepare" : session?.role === "rider" ? "/rider" : "/login";
 
   return (
     <Routes>
       <Route path="/login" element={session ? <Navigate to={home} replace /> : <LoginPage onSignedIn={setSession} />} />
       <Route
         path="/admin"
-        element={session?.role === "admin" ? <Shell session={session} onSignOut={signOut} /> : <Navigate to={home} replace />}
+        element={session?.role === "admin" ? <AdminShell onSignOut={signOut} /> : <Navigate to={home} replace />}
       >
-        <Route index element={<OrdersPage onUnauthorized={onSignedOut} />} />
+        <Route index element={<ToPrepare />} />
+        <Route path="prepare" element={<OrdersPage onUnauthorized={onSignedOut} />} />
+        <Route path="live" element={<Soon eyebrow="Today's round" title="Live round." />} />
+        <Route path="history" element={<Soon eyebrow="Last 15 rounds" title="History." />} />
         <Route path="round" element={<RoundSetupPage onUnauthorized={onSignedOut} />} />
         <Route path="plan" element={<PlanPage onUnauthorized={onSignedOut} />} />
         <Route path="settings" element={<SettingsPage onUnauthorized={onSignedOut} />} />

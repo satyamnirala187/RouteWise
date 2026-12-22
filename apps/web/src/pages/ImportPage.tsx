@@ -32,7 +32,7 @@ export default function ImportPage({ onUnauthorized }: { onUnauthorized: () => v
 
   const commit = () => wrap(async () => {
     await api(`/api/admin/imports/${preview!.id}/commit`, { method: "POST" });
-    navigate("/admin");
+    navigate("/admin/prepare");
   });
   const discard = () => wrap(async () => {
     await api(`/api/admin/imports/${preview!.id}`, { method: "DELETE" });

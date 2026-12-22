@@ -46,7 +46,7 @@ async function signInAt(page: Page, origin: string, username: string) {
   await page.goto(origin + "/login");
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password").fill(state.passwords[username]);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Log in" }).click();
   await expect(page.getByRole("link", { name: "My deliveries" })).toBeVisible();
 }
 
@@ -115,7 +115,7 @@ test("after installation, reloading and deep links with the server STOPPED show 
       expect(page.url().startsWith(server.origin), route).toBe(true);   // not chrome-error://
       expect(await page.title(), route).toBe("RouteWise");
       await expect(connectScreen(page), route).toBeVisible();
-      await expect(page.getByRole("button", { name: "Sign in" }), route).toHaveCount(0);   // an unreachable server is not a sign-out
+      await expect(page.getByRole("button", { name: "Log in" }), route).toHaveCount(0);   // an unreachable server is not a sign-out
     }
     await page.reload();   // the case observed on the phone: refresh while offline
     await expect(connectScreen(page)).toBeVisible();
@@ -155,7 +155,7 @@ test("an unreachable server at startup is not a sign-out; a real 401 is", async 
     await expect(connectScreen(page)).toBeVisible();
     await expect(page.getByText(/You have not been signed out/)).toBeVisible();
     await expect(page.getByText(/not saved on this device/)).toBeVisible();   // and no claim that deliveries are available offline
-    await expect(page.getByRole("button", { name: "Sign in" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Log in" })).toHaveCount(0);
     expect((await ctx.cookies()).find((c) => c.name === "rw_session")?.value).toBe(before.value);   // the session was left alone
 
     await server.start(E2E_DIST);   // same origin again
@@ -164,7 +164,7 @@ test("an unreachable server at startup is not a sign-out; a real 401 is", async 
 
     await ctx.clearCookies();   // the server now answers 401 "Not signed in"
     await page.reload();
-    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
     await expect(page.getByTestId("connect-screen")).toHaveCount(0);
   });
 });
@@ -188,8 +188,8 @@ test("the worker never intercepts or caches the API; with customer data on scree
     await expect(page.getByText(/Seed Customer/).first()).toBeVisible();
     expect(await controlled(page)).toBe(true);
     await expectNoBrowserStorage(page);                            // nothing in local/session storage or IndexedDB
-    await page.getByRole("button", { name: "Sign out" }).click();  // POST /api/auth/logout
-    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await page.getByRole("button", { name: "Log out" }).click();  // POST /api/auth/logout
+    await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
 
     expect(api.length).toBeGreaterThanOrEqual(6);
     expect(api.some((a) => a.method === "POST" && a.path === "/api/auth/login")).toBe(true);
@@ -218,7 +218,7 @@ test("a failed precache (a listed file the server does not have) installs nothin
   await run(browser, async (server, ctx) => {
     const page = await ctx.newPage();
     await page.goto(server.origin + "/login");
-    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();   // the app itself is fine
+    await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();   // the app itself is fine
     await expect.poll(() => page.evaluate(async () => {
       const r = await navigator.serviceWorker.getRegistration();
       return !r || (!r.installing && !r.waiting && !r.active);
@@ -266,7 +266,7 @@ test("two builds: an older open tab keeps working while the update waits; obsole
     // While the update waits, the older tab is fully functional: its own JavaScript runs, and it signs in through the API.
     await tabA.getByLabel("Username").fill("rider_a_e2e");
     await tabA.getByLabel("Password").fill(state.passwords.rider_a_e2e);
-    await tabA.getByRole("button", { name: "Sign in" }).click();
+    await tabA.getByRole("button", { name: "Log in" }).click();
     await expect(tabA.getByRole("link", { name: "My deliveries" })).toBeVisible();
     expect(await tabA.evaluate(() => (window as unknown as { __tabA: string }).__tabA)).toBe("the first page, never reloaded");
     expect(await cacheKeys(tabB)).toContain(`${SHELL_PREFIX}${id1}`);   // build 1 is still there: build 2 has not taken over
@@ -293,8 +293,8 @@ test("two builds: an older open tab keeps working while the update waits; obsole
     expect(await tabA.evaluate(() => (window as unknown as { __tabA: string }).__tabA)).toBe("the first page, never reloaded");
     await expect(tabA.getByRole("link", { name: "My deliveries" })).toBeVisible();
     await expect(tabA.getByTestId("shell-update")).toBeVisible();
-    await tabA.getByRole("button", { name: "Sign out" }).click();   // an API call from the old page still works
-    await expect(tabA.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await tabA.getByRole("button", { name: "Log out" }).click();   // an API call from the old page still works
+    await expect(tabA.getByRole("button", { name: "Log in" })).toBeVisible();
     await tabA.getByRole("button", { name: "Reload to update" }).click();
     await expect.poll(() => loadedScripts(tabA), { timeout: 15_000 }).toContain(`/assets/${js2}`);
 
@@ -351,7 +351,7 @@ test("two builds: the update banner never covers the last action or the end of a
 
     await tabB.getByLabel("Username").fill("rider_a_e2e");
     await tabB.getByLabel("Password").fill(state.passwords.rider_a_e2e);
-    await tabB.getByRole("button", { name: "Sign in" }).click();
+    await tabB.getByRole("button", { name: "Log in" }).click();
     const last = tabB.getByTestId("delivery-view").getByRole("button", { name: "Return to Pending" });
     await expect(last).toBeVisible();
 
@@ -379,10 +379,10 @@ test("two builds: the update banner never covers the last action or the end of a
     expect(Math.round(top.banner.bottom)).toBe(top.innerHeight);
 
     // An admin page: the end of the page content is above the banner too.
-    await tabB.getByRole("button", { name: "Sign out" }).click();
+    await tabB.getByRole("button", { name: "Log out" }).click();
     await tabB.getByLabel("Username").fill("admin_e2e");
     await tabB.getByLabel("Password").fill(state.passwords.admin_e2e);
-    await tabB.getByRole("button", { name: "Sign in" }).click();
+    await tabB.getByRole("button", { name: "Log in" }).click();
     await expect(tabB.getByRole("link", { name: "Round setup" })).toBeVisible();
     await tabB.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const admin = await tabB.evaluate(() => ({ main: document.querySelector("main")!.getBoundingClientRect().bottom, banner: document.querySelector('[data-testid="shell-update"]')!.getBoundingClientRect().top }));

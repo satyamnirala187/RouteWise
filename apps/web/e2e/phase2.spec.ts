@@ -15,7 +15,9 @@ const TITLES: Record<string, string> = {
 /** Click a main-navigation link and wait until that page has rendered. */
 const nav = (page: Page, name: string) => ({
   click: async () => {
-    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true }).click();
+    // Prepare (the Orders page for now) is in the main navigation; the other old screens are in the temporary "Earlier screens" row.
+    const [bar, link] = name === "Orders" ? ["Main", "Prepare"] : ["Earlier screens", name];
+    await page.getByRole("navigation", { name: bar }).getByRole("link", { name: link, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: TITLES[name], exact: true })).toBeVisible();
   },
 });
@@ -106,7 +108,7 @@ test("full round: import, mixed fleet from both starts, rider confirmations, sma
   await page.getByLabel("Excel file").setInputFiles(state.phase2.workbook);
   await page.getByRole("button", { name: "Upload and preview" }).click();
   await page.getByRole("button", { name: `Save ${state.phase2.orders} orders` }).click();
-  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page).toHaveURL(/\/admin\/prepare$/);
   const rid = (await admin.json<{ id: string; name: string }[]>("/api/admin/rounds"))[0].id;
 
   await nav(page, "Round setup").click();

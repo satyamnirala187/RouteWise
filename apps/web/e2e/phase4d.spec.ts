@@ -791,7 +791,7 @@ test("cancelling the location wait, signing out mid-run and an expired session l
     await rp.getByTestId("reroute-start").click();
     await expect(rp.getByTestId("reroute-progress")).toContainText("Recalculating");
     await expect.poll(() => reads).toBeGreaterThan(0);
-    await rp.getByRole("button", { name: "Sign out" }).click();
+    await rp.getByRole("button", { name: "Log out" }).click();
     await expect(rp).toHaveURL(/\/login$/);
     const seen = reads;
     await rp.waitForTimeout(2500);
