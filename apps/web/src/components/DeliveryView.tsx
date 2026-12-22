@@ -187,7 +187,7 @@ function nextEmptyText(next: Exclude<NextDelivery, { kind: "next" | "none" }>): 
 /** Step 4A: the next customer to call, above the Route card. It reads only the server-confirmed
  * view and shares the page's status actions with the cards, so it moves on only after a save is
  * confirmed and waits while any save is in flight. Calling opens the dialer and records nothing. */
-export function NextCustomer({ view, actions }: { view: View; actions?: StatusActions }) {
+function NextCustomer({ view, actions }: { view: View; actions?: StatusActions }) {
   const next = nextDelivery(view);
   if (next.kind === "none") return null;
   return (

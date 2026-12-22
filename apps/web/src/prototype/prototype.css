@@ -1,0 +1,49 @@
+/* PROTOTYPE ONLY. Two visual systems, scoped to their wrapper classes so no production screen changes. They work by re-pointing
+   Tailwind's theme variables, so the existing utility classes pick up the new palette. */
+
+/* Admin: Stripe-Dashboard-inspired. Navy ink, cool blue-grey surfaces, one indigo accent (primary action, active nav, focus). */
+.proto-admin {
+  --color-brand-600: #635bff;
+  --color-brand-700: #4b44d6;
+  --color-slate-50: #f6f9fc;
+  --color-slate-100: #eef2f7;
+  --color-slate-200: #e3e8ee;
+  --color-slate-300: #cdd5df;
+  --color-slate-400: #8792a2;
+  --color-slate-500: #697386;
+  --color-slate-600: #4f5b6e;
+  --color-slate-700: #3c4257;
+  --color-slate-800: #273149;
+  --color-slate-900: #0a2540;
+  --color-slate-950: #061a30;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.75rem;
+  background: var(--color-slate-50);
+  color: var(--color-slate-900);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rider: Notion-mobile-inspired. Warm paper, near-black ink, warm greys, black primary action; colour only for status. */
+.proto-rider {
+  --color-brand-600: #191917;
+  --color-brand-700: #000000;
+  --color-slate-50: #fbfbfa;
+  --color-slate-100: #f1f1ef;
+  --color-slate-200: #e6e5e1;
+  --color-slate-300: #d3d2cd;
+  --color-slate-400: #9b9a97;
+  --color-slate-500: #787774;
+  --color-slate-600: #5f5e5a;
+  --color-slate-700: #46453f;
+  --color-slate-800: #2f2e2a;
+  --color-slate-900: #191917;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.75rem;
+  background: var(--color-slate-50);
+  color: var(--color-slate-900);
+}
+
+.proto-admin :focus-visible, .proto-rider :focus-visible { outline: 2px solid var(--color-brand-600); outline-offset: 2px; }
+.proto-rider :focus-visible { outline-color: #2383e2; }

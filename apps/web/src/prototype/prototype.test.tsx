@@ -147,4 +147,29 @@ describe("prototype workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save order" }));
     expect(screen.getByRole("alert").textContent).toContain("10 digits");
   });
+
+  it("rider sample: Completed moves to the next stop, Customer unavailable postpones and can be undone, finishing shows No stops left", () => {
+    mount("/prototype/rider");
+    const name = () => screen.getByTestId("next-name").textContent;
+    expect(name()).toBe("Bhavna Sample");
+    expect(screen.getByTestId("next-call").getAttribute("href")).toMatch(/^tel:/);
+    expect(screen.getByTestId("next-navigate").getAttribute("href")).toMatch(/google\.com\/maps/);
+    fireEvent.click(screen.getByTestId("next-unavailable"));
+    expect(name()).toBe("Chirag Sample");
+    fireEvent.click(screen.getByRole("button", { name: /return RW-2002 to Pending/ }));
+    expect(name()).toBe("Bhavna Sample");                    // back to Pending, so first in route order again
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByTestId("next-completed"));   // Bhavna, Chirag, Divya
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("No stops left");   // Esha stays Postponed
+  });
+
+  it("rider sample: the offline line and the update banner show only when asked", () => {
+    mount("/prototype/rider");
+    expect(screen.queryByText(/Offline · saved route/)).toBeNull();
+    expect(screen.queryByTestId("shell-update")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Offline"));
+    fireEvent.click(screen.getByTestId("show-banner"));
+    expect(screen.getByText(/Offline · saved route from 09:30/)).toBeTruthy();
+    expect(screen.getByTestId("shell-update")).toBeTruthy();
+    expect(screen.getByTestId("rider-body").className).toContain("pb-28");
+  });
 });

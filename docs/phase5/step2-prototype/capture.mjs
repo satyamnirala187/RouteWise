@@ -50,17 +50,23 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("deactivate-dialog"); await page.screenshot({ path: `${out}/riders-deactivate-confirm-${size}.png` });
   // rider sample
   await page.goto(`${base}/prototype/rider`);
-  await page.getByRole("heading", { name: "Next stop" }).waitFor();
+  await page.getByTestId("next-customer").waitFor();
   await check("rider");
   await page.screenshot({ path: `${out}/rider-sample-${size}.png`, fullPage: true });
+  await page.getByLabel("Offline").check();
+  await page.screenshot({ path: `${out}/rider-sample-offline-${size}.png` });
+  await page.getByLabel("Offline").uncheck();
+  await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
+  await check("rider-route-open");
+  await page.screenshot({ path: `${out}/rider-sample-route-open-${size}.png`, fullPage: true });
   if (size === "mobile") {
     // update banner: the last control on the page must stay above the banner at scroll end
-    await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));   // a long route: the page must scroll for the banner to matter
     await page.getByTestId("show-banner").check();
     const covered = () => page.evaluate(() => {
       window.scrollTo(0, document.body.scrollHeight);
       const b = document.querySelector('[data-testid="shell-update"]').getBoundingClientRect();
-      const last = document.querySelector('[data-testid="show-banner"]').closest("label").getBoundingClientRect();
+      const ctl = [...document.querySelectorAll("main button, main a[href], main summary")].filter((e) => !e.closest("[data-testid=shell-update]")).pop();   // the page's last control (route is open: a long page)
+      const last = ctl.getBoundingClientRect();
       return { lastControl: { top: Math.round(last.top), bottom: Math.round(last.bottom) }, banner: { top: Math.round(b.top), bottom: Math.round(b.bottom) }, covered: last.bottom > b.top };
     });
     report.banner = { withReservedSpace: await covered() };

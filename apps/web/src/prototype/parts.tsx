@@ -1,30 +1,45 @@
 // PROTOTYPE ONLY. Small shared pieces for the workspace screens.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { primaryButton, secondaryButton } from "../components/ui";
+import "./prototype.css";
 import type { RoundStatus, TabId } from "./model";
 
+// Admin controls (Stripe-style): compact on desktop, 44 px on touch. Indigo is the only accent.
+export const inputClass = "mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/25 md:min-h-9 md:text-sm";
+export const primaryButton = "min-h-11 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50 md:min-h-9";
+export const secondaryButton = "min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 md:min-h-9";
+export const linkButton = "inline-flex min-h-11 items-center rounded-md px-2 text-sm font-semibold text-brand-600 hover:bg-slate-100 md:min-h-9";
+/** A hairline-bordered white surface for rows; children are separated by hairlines. */
+export const panel = "divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white";
+
 const TONE = {
-  neutral: "bg-slate-100 text-slate-800", ok: "bg-emerald-100 text-emerald-900", warn: "bg-amber-100 text-amber-950", bad: "bg-red-100 text-red-800",
+  neutral: ["bg-slate-100 text-slate-700", "bg-slate-400"], ok: ["bg-emerald-50 text-emerald-800", "bg-emerald-500"],
+  warn: ["bg-amber-50 text-amber-900", "bg-amber-500"], bad: ["bg-red-50 text-red-800", "bg-red-500"],
 } as const;
 export type Tone = keyof typeof TONE;
+/** A small status pill: coloured dot plus a text label (never colour alone). */
 export function Chip({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${TONE[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${TONE[tone][0]}`}><span aria-hidden="true" className={`size-1.5 rounded-full ${TONE[tone][1]}`} />{children}</span>;
+}
+/** Status as a dot and a plain label, for lines inside rows. */
+export function StatusDot({ tone, children }: { tone: Exclude<Tone, "neutral">; children: ReactNode }) {
+  return <span className={`inline-flex items-center gap-1.5 text-sm ${tone === "ok" ? "text-emerald-800" : tone === "warn" ? "text-amber-900" : "text-red-800"}`}><span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${TONE[tone][1]}`} />{children}</span>;
 }
 export const statusTone = (s: RoundStatus) => s.tone;
 
-/** One quiet line per page saying what is mocked. Always text, never colour alone. */
-export function ProtoNote({ children }: { children: ReactNode }) {
-  return <p className="text-sm text-slate-500"><b className="font-semibold">Prototype:</b> {children}</p>;
+/** Page heading with its one-sentence answer directly beneath. */
+export function PageHead({ title, children }: { title: string; children?: ReactNode }) {
+  return <header className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>{children}</header>;
 }
+export const answer = "text-base text-slate-600";
 
 /** A collapsed section: one readable line that opens on demand (native <details>, keyboard and screen-reader friendly). */
-export function More({ summary, children, open }: { summary: ReactNode; children: ReactNode; open?: boolean }) {
+export function More({ summary, children, open, flat }: { summary: ReactNode; children: ReactNode; open?: boolean; flat?: boolean }) {
   return (
-    <details open={open} className="group">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-base font-medium text-slate-700 marker:hidden hover:text-slate-900">
+    <details open={open} className={`group ${flat ? "" : "rounded-xl border border-slate-200 bg-white"}`}>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 text-sm font-semibold text-slate-800 marker:hidden hover:text-slate-900">
         <span aria-hidden="true" className="text-slate-400 transition-transform group-open:rotate-90">›</span>{summary}
       </summary>
-      <div className="pb-2 pt-1">{children}</div>
+      <div className={flat ? "px-4 pb-3 pt-1" : "border-t border-slate-200 px-4 pb-3 pt-2"}>{children}</div>
     </details>
   );
 }
@@ -44,12 +59,12 @@ export function MoreMenu({ label, items }: { label: string; items: { label: stri
       onKeyDown={(e) => { if (e.key === "Escape" && open) { setOpen(false); ref.current?.querySelector("button")?.focus(); } }}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
       <button type="button" aria-expanded={open} aria-label={label} onClick={() => setOpen((o) => !o)}
-        className="inline-flex min-h-11 items-center rounded-md px-3 font-medium text-slate-700 hover:bg-slate-100">More</button>
+        className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 md:min-h-9">More</button>
       {open && (
-        <ul className="absolute right-0 z-20 mt-1 w-52 rounded-lg bg-white py-1 shadow-lg ring-1 ring-slate-200">
+        <ul className="absolute right-0 z-20 mt-1 w-52 rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
           {items.map((it) => (
             <li key={it.label}><button type="button" onClick={() => { setOpen(false); it.onSelect(); }}
-              className={`flex min-h-11 w-full items-center px-4 text-left hover:bg-slate-50 ${it.danger ? "text-red-800" : "text-slate-800"}`}>{it.label}</button></li>
+              className={`flex min-h-11 w-full items-center px-4 text-left text-sm hover:bg-slate-50 ${it.danger ? "text-red-800" : "text-slate-800"}`}>{it.label}</button></li>
           ))}
         </ul>
       )}
@@ -57,7 +72,6 @@ export function MoreMenu({ label, items }: { label: string; items: { label: stri
   );
 }
 
-export const dangerButton = "min-h-11 rounded-md px-4 font-semibold text-red-800 ring-1 ring-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60";
 
 /** A native <dialog>: focus is trapped, Escape and the backdrop close it, the page behind is inert. "drawer" is a side panel on
  * wide screens and a bottom sheet on phones. */
@@ -73,7 +87,7 @@ export function Dialog({ open, onClose, title, children, variant = "modal" }: {
     if (!open && el.open) { if (typeof el.close === "function") el.close(); else el.removeAttribute("open"); }
   }, [open]);
   const shape = variant === "drawer"
-    ? "m-0 mt-auto max-h-[90dvh] w-full max-w-none rounded-t-2xl md:ml-auto md:mt-0 md:h-dvh md:max-h-dvh md:w-[28rem] md:rounded-none"
+    ? "m-0 mt-auto max-h-[90dvh] w-full max-w-none rounded-t-xl md:ml-auto md:mt-0 md:h-dvh md:max-h-dvh md:w-[28rem] md:rounded-none"
     : "m-auto w-[min(92vw,28rem)] rounded-xl";
   return (
     <dialog ref={ref} aria-labelledby={titleId} onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }}
@@ -81,8 +95,8 @@ export function Dialog({ open, onClose, title, children, variant = "modal" }: {
       {open && (
         <div className="space-y-4 p-4">
           <div className="flex items-start gap-2">
-            <h2 id={titleId} className="mr-auto text-lg font-semibold">{title}</h2>
-            <button type="button" onClick={onClose} aria-label="Close" className="-mr-2 -mt-1 inline-flex size-11 items-center justify-center rounded-md text-xl text-slate-600 hover:bg-slate-100">×</button>
+            <h2 id={titleId} className="mr-auto text-lg font-semibold tracking-tight">{title}</h2>
+            <button type="button" onClick={onClose} aria-label="Close" className="-mr-2 -mt-1 inline-flex size-11 items-center justify-center rounded-lg text-xl text-slate-500 hover:bg-slate-100">×</button>
           </div>
           {children}
         </div>
@@ -96,10 +110,10 @@ export function ConfirmDialog({ open, title, confirmLabel, danger, onConfirm, on
 }) {
   return (
     <Dialog open={open} onClose={onClose} title={title}>
-      <div className="space-y-3 text-sm text-slate-700">{children}</div>
+      <div className="space-y-3 text-sm text-slate-600">{children}</div>
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" onClick={onClose} className={secondaryButton}>Cancel</button>
-        <button type="button" onClick={onConfirm} className={danger ? "min-h-11 rounded-md bg-red-700 px-4 font-semibold text-white hover:bg-red-800" : primaryButton}>{confirmLabel}</button>
+        <button type="button" onClick={onConfirm} className={danger ? "min-h-11 rounded-lg bg-red-700 px-4 text-sm font-semibold text-white shadow-sm hover:bg-red-800 md:min-h-9" : primaryButton}>{confirmLabel}</button>
       </div>
     </Dialog>
   );
@@ -116,11 +130,11 @@ export function TabIcon({ id }: { id: TabId }) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[id]} /></svg>;
 }
 
-export function Bar({ value, max, label, tone = "bg-brand-600" }: { value: number; max: number; label: string; tone?: string }) {
+export function Bar({ value, max, label, tone = "bg-emerald-600" }: { value: number; max: number; label: string; tone?: string }) {
   const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
   return (
     <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.min(value, max)} aria-valuetext={`${value} of ${max}`}
-      className="h-2 w-full overflow-hidden rounded-full bg-slate-200"><div className={`h-full ${tone}`} style={{ width: `${pct}%` }} /></div>
+      className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200"><div className={`h-full ${tone}`} style={{ width: `${pct}%` }} /></div>
   );
 }
 

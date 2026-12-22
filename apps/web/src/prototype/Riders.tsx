@@ -1,13 +1,11 @@
 // PROTOTYPE ONLY. Riders answers one question: who is ready? One row per rider; secondary actions sit behind More with a
 // confirmation. Every action changes the in-memory prototype only: real accounts are still created with the CLI.
 import { useState, type FormEvent } from "react";
-import { inputClass, primaryButton, secondaryButton } from "../components/ui";
 import type { Vehicle } from "../api";
 import type { Ctx } from "./ctx";
 import { inviteRider, patchRider, pendingOf, riderStatus, type PRider, type ProtoState } from "./model";
-import { ConfirmDialog, Dialog, More, MoreMenu } from "./parts";
+import { ConfirmDialog, Dialog, inputClass, More, MoreMenu, PageHead, panel, primaryButton, secondaryButton, StatusDot } from "./parts";
 
-const TEXT = { ok: "text-emerald-800", warn: "text-amber-900", bad: "text-red-800" } as const;
 type Pending = { kind: "reset" | "deactivate"; rider: PRider } | null;
 
 export default function Riders({ s, update }: Ctx) {
@@ -29,18 +27,17 @@ export default function Riders({ s, update }: Ctx) {
   };
   const pend = pending ? pendingOf(s, pending.rider.id) : 0;
   return (
-    <div className="space-y-8">
-      <div className="flex items-center gap-3">
-        <h1 className="mr-auto text-xl font-semibold">Riders</h1>
+    <div className="space-y-6">
+      <div className="flex items-start gap-3">
+        <div className="mr-auto"><PageHead title="Riders"><p role="status" className="text-base text-slate-600">{ready} of {active.length} riders ready.</p></PageHead></div>
         <button type="button" className={primaryButton} onClick={() => setInviting(true)}>Invite rider</button>
       </div>
-      <p role="status" className="text-2xl font-semibold leading-snug">{ready} of {active.length} riders ready.</p>
-      <ul aria-label="Riders" className="divide-y divide-slate-200 border-y border-slate-200" data-testid="rider-list">
+      <ul aria-label="Riders" className={`${panel} [&>li]:px-4`} data-testid="rider-list">
         {active.map((r) => {
           const st = riderStatus(r);
           return (
             <li key={r.id} className="flex min-h-16 items-center gap-3 py-2" data-testid="rider-row" data-rider={r.name}>
-              <div className="min-w-0 flex-1"><p className="text-base font-medium">{r.name}</p><p className={TEXT[st.tone]}>{st.text}</p></div>
+              <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{r.name}</p><StatusDot tone={st.tone}>{st.text}</StatusDot></div>
               <MoreMenu label={`More actions for ${r.name}`} items={[
                 { label: "Reset password", onSelect: () => setPending({ kind: "reset", rider: r }) },
                 { label: "Deactivate", danger: true, onSelect: () => setPending({ kind: "deactivate", rider: r }) },
@@ -51,7 +48,7 @@ export default function Riders({ s, update }: Ctx) {
       </ul>
       {gone.length > 0 && (
         <More summary={`Deactivated (${gone.length})`}>
-          <ul data-testid="deactivated-list" className="divide-y divide-slate-200">{gone.map((r) => <li key={r.id} className="py-2 text-slate-600">{r.name} · {r.username}</li>)}</ul>
+          <ul data-testid="deactivated-list" className="divide-y divide-slate-200">{gone.map((r) => <li key={r.id} className="py-2 text-sm text-slate-600">{r.name} · {r.username}</li>)}</ul>
         </More>
       )}
 
@@ -82,11 +79,11 @@ function InviteDialog({ open, onClose, onInvite, s }: { open: boolean; onClose: 
   return (
     <Dialog open={open} onClose={onClose} title="Invite a rider">
       <form onSubmit={submit} className="space-y-3" noValidate>
-        <label className="block text-sm font-medium">Name<input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" /></label>
-        <label className="block text-sm font-medium">Username<input className={inputClass} value={user} onChange={(e) => setUser(e.target.value)} autoComplete="off" autoCapitalize="none" /></label>
-        <label className="block text-sm font-medium">Default vehicle
+        <label className="block text-xs font-medium text-slate-600">Name<input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" /></label>
+        <label className="block text-xs font-medium text-slate-600">Username<input className={inputClass} value={user} onChange={(e) => setUser(e.target.value)} autoComplete="off" autoCapitalize="none" /></label>
+        <label className="block text-xs font-medium text-slate-600">Default vehicle
           <select className={inputClass} value={vehicle} onChange={(e) => setVehicle(e.target.value as Vehicle)}><option value="scooter">Scooter</option><option value="bike">Motorbike</option></select></label>
-        {err && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{err}</p>}
+        {err && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{err}</p>}
         <div className="flex flex-wrap justify-end gap-2"><button type="button" onClick={onClose} className={secondaryButton}>Cancel</button><button className={primaryButton}>Invite</button></div>
       </form>
     </Dialog>
