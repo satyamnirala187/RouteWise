@@ -1,5 +1,5 @@
 """Admin endpoints for Phase 2A: Office/Warehouse, rider profiles and per-round rider setup;
-and rider accounts (M7): create, set password, deactivate. Admin accounts exist only in the CLI:
+and rider accounts (M7): create, set password, deactivate, reactivate. Admin accounts exist only in the CLI:
 every account endpoint takes a rider id, so it cannot reach an admin. There is no endpoint that
 selects or confirms a destination for a rider, and no admin response carries Home/Custom
 destination coordinates (see riders.py for the confirmation and locking rules)."""
@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session as DBSession
 
-from ..accounts import create_user, deactivate_user, set_password
+from ..accounts import create_user, deactivate_user, reactivate_user, set_password
 from ..config import Settings
 from ..deps import CurrentUser, get_db, get_now, get_settings, require_admin
 from ..locations import manual_pin
@@ -193,6 +193,14 @@ def deactivate_rider(rider_id: uuid.UUID, current: CurrentUser = Depends(require
     user_id = _rider_or_404(db, rider_id).user_id
     done = deactivate_user(db, user_id, now, actor_id=current.user.id)
     return {**rider_profile_view(db.get(Rider, rider_id), db.get(User, user_id)), "rounds_invalidated": len(done.rounds_invalidated)}
+
+
+@router.post("/riders/{rider_id}/reactivate")
+def reactivate_rider(rider_id: uuid.UUID, current: CurrentUser = Depends(require_admin),
+                     db: DBSession = Depends(get_db, scope="function"), now: datetime = Depends(get_now)) -> dict:
+    rider = _rider_or_404(db, rider_id)
+    reactivate_user(db, rider.user_id, now, actor_id=current.user.id)
+    return rider_profile_view(rider, db.get(User, rider.user_id))
 
 
 # ------------------------------------------------------------------ per-round rider setup

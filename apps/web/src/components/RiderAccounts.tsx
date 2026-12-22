@@ -17,7 +17,7 @@ export function Result({ note, onReload }: { note: Note; onReload?: () => void }
   );
 }
 
-/** Rider accounts (M7): add, edit, set password, deactivate. A typed password lives only in its form field until it is sent. */
+/** Rider accounts (M7): add, edit, set password, deactivate, reactivate. A typed password lives only in its form field until it is sent. */
 export default function RiderAccounts({ riders, onSaved, onReload, onUnauthorized }: {
   riders: RiderProfile[]; onSaved: (r: RiderProfile) => void; onReload: () => void; onUnauthorized: () => void;
 }) {
@@ -143,8 +143,11 @@ function EditRider({ rider, onSaved, onReload, onUnauthorized }: {
   }
   const deactivate = () => send<RiderProfile & { rounds_invalidated: number }>(`${url}/deactivate`, "POST", undefined, ({ rounds_invalidated: n, ...r }) => {
     onSaved(r);
+    setConfirming(false);
     return n > 0 ? { kind: "warn", text: `Deactivated. ${n} ${n === 1 ? "round needs" : "rounds need"} a new plan.` } : { kind: "ok", text: "Deactivated." };
   });
+
+  const reactivate = () => send<RiderProfile>(`${url}/reactivate`, "POST", undefined, (r) => { onSaved(r); return { kind: "ok", text: "Reactivated." }; });
 
   return (
     <div className="space-y-4 pb-3 pt-3">
@@ -157,7 +160,7 @@ function EditRider({ rider, onSaved, onReload, onUnauthorized }: {
         </label>
         <button disabled={busy} className={submit}>Save</button>
       </form>
-      {rider.account_active && (
+      {!rider.account_active ? <button type="button" disabled={busy} className={outlinePill} onClick={reactivate}>Reactivate</button> : (
         <>
           <form onSubmit={savePassword} className="grid gap-x-4 sm:grid-cols-[1fr_auto]" aria-label="Set password">
             <PasswordField label="New password" />
@@ -166,7 +169,7 @@ function EditRider({ rider, onSaved, onReload, onUnauthorized }: {
           {confirming ? (
             <div role="group" aria-label={`Deactivate ${rider.display_name}?`} className="rounded-[13px] border-2 border-rw-ink p-4">
               <p className="text-[17px] font-extrabold">Deactivate {rider.display_name}?</p>
-              <p className="mt-1 text-rw-muted">They are signed out now, and their rounds need a new plan. You cannot undo this.</p>
+              <p className="mt-1 text-rw-muted">They are signed out now, and their rounds need a new plan.</p>
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <button type="button" autoFocus className={outlinePill} onClick={() => setConfirming(false)}>Cancel</button>
                 <button type="button" disabled={busy} className={`${blackPill} disabled:opacity-40`} onClick={deactivate}>Yes, deactivate</button>

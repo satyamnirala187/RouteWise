@@ -71,6 +71,9 @@ for (const [size, viewport] of [["1280", { width: 1280, height: 800 }], ["390", 
   await row.getByRole("button", { name: "Yes, deactivate" }).click();
   await row.getByText("needs a new plan").waitFor();
   await shot("deactivated", row);
+  await row.getByRole("button", { name: "Reactivate" }).click();
+  await row.getByText("Reactivated.").waitFor();
+  await shot("reactivated", row);
 }
 await browser.close();
 console.log(JSON.stringify(report, null, 1));

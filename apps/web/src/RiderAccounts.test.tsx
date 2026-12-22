@@ -7,14 +7,14 @@ import RiderAccounts from "./components/RiderAccounts";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const DEV: RiderProfile = { id: "d", username: "dev.r", display_name: "Dev", default_vehicle: "scooter", account_active: true, version: 1 };
 
-function open(status: number, answer: object) {
+function open(status: number, answer: object, rider = DEV) {
   const sent: { url: string; method?: string; body: unknown }[] = [], reload = vi.fn(), signedOut = vi.fn();
   vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
     sent.push({ url, method: init.method, body: init.body && JSON.parse(init.body as string) });
     return Promise.resolve(new Response(JSON.stringify(answer), { status }));
   });
   function Page() {
-    const [riders, setRiders] = useState([DEV]);
+    const [riders, setRiders] = useState([rider]);
     return <RiderAccounts riders={riders} onSaved={(r) => setRiders([r])} onReload={reload} onUnauthorized={signedOut} />;
   }
   render(<Page />);
@@ -68,7 +68,17 @@ describe("rider accounts", () => {
     expect(await screen.findByText("Deactivated. 1 round needs a new plan.")).toBeTruthy();
     expect(sent.map((s) => [s.method, s.url])).toEqual([["POST", "/api/admin/riders/d/deactivate"]]);
     expect(screen.getByText("Deactivated")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /password|deactivate/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /password|^deactivate/i })).toBeNull();
+  });
+
+  it("reactivates a deactivated rider, who can then get a password or be deactivated again", async () => {
+    const { sent } = open(200, DEV, { ...DEV, account_active: false });
+    press("Edit Dev"); press("Reactivate");
+    expect(await screen.findByText("Reactivated.")).toBeTruthy();
+    expect(sent.map((s) => [s.method, s.url])).toEqual([["POST", "/api/admin/riders/d/reactivate"]]);
+    expect(screen.getByText("Active")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Set password" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Deactivate" })).toBeTruthy();   // asks again: not left open on the confirmation
   });
 
   it("goes to sign-in when the admin's own session has ended", async () => {

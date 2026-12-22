@@ -1,4 +1,4 @@
-"""Account changes: create, set password, deactivate. The admin API and the CLI both call these;
+"""Account changes: create, set password, deactivate, reactivate. The admin API and the CLI both call these;
 the rules live only here. Each change writes its `account_events` row in the same transaction.
 
 Deactivation. A rider's account state is planning input (an inactive rider cannot be planned),
@@ -7,6 +7,7 @@ That one bump marks those rounds' saved plans out of date and makes any in-fligh
 `stale` at commit. Sessions are revoked as before. Ownership (assignments) and Completed
 history are not touched; the round simply needs re-planning (readiness reports the inactive
 account). A password or display-name change is not planning input and invalidates nothing.
+Reactivating changes no plan either: rounds marked out of date stay so until they are planned again.
 The last active admin cannot be deactivated: nobody could sign in to manage the rounds.
 
 Locking order, the same as plan commits and optimize requests:
@@ -58,6 +59,12 @@ def revoke_sessions(db: DBSession, user_id: uuid.UUID, now: datetime) -> int:
                       .values(revoked_at=now)).rowcount
 
 
+def clear_sign_in_lock(db: DBSession, username: str) -> None:
+    """A rider locked out by wrong passwords can sign in now. Skips locked rows: sign-in locks these before the user row."""
+    db.execute(delete(LoginFailure).where(LoginFailure.id.in_(
+        select(LoginFailure.id).where(LoginFailure.username_key == username).with_for_update(skip_locked=True))))
+
+
 def create_user(db: DBSession, username: str, role: str, password: str, now: datetime, *, actor_id: uuid.UUID | None,
                 name: str | None = None, vehicle: str | None = None) -> uuid.UUID | None:
     """The new user id, or None if the username is taken. The caller commits."""
@@ -78,10 +85,19 @@ def set_password(db: DBSession, user_id: uuid.UUID, password: str, now: datetime
     user = db.get(User, user_id, with_for_update=True, populate_existing=True)
     user.password_hash = password_hash
     revoke_sessions(db, user_id, now)
-    # A rider who asked for a new password after too many wrong ones can use it now. Skip locked rows: sign-in locks these first.
-    db.execute(delete(LoginFailure).where(LoginFailure.id.in_(
-        select(LoginFailure.id).where(LoginFailure.username_key == user.username).with_for_update(skip_locked=True))))
+    clear_sign_in_lock(db, user.username)
     db.add(AccountEvent(at=now, actor_id=actor_id, action="set_password", user_id=user_id))
+
+
+def reactivate_user(db: DBSession, user_id: uuid.UUID, now: datetime, *, actor_id: uuid.UUID | None) -> None:
+    """The account can sign in again with its username and password. The caller commits."""
+    user = db.get(User, user_id, with_for_update=True, populate_existing=True)
+    if user.active:
+        return
+    user.active = True
+    revoke_sessions(db, user_id, now)  # deactivation ended them; this makes sure none ever comes back to life
+    clear_sign_in_lock(db, user.username)
+    db.add(AccountEvent(at=now, actor_id=actor_id, action="reactivate", user_id=user_id))
 
 
 def participating_rounds(db: DBSession, user_id: uuid.UUID) -> set[uuid.UUID]:

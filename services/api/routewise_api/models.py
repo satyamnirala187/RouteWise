@@ -100,7 +100,7 @@ class AccountEvent(Base):
     """Audit log of account changes: who did what to which account, and when. Never a password or its hash."""
 
     __tablename__ = "account_events"
-    __table_args__ = (CheckConstraint("action IN ('create','set_password','deactivate')", name="ck_account_events_action"),)
+    __table_args__ = (CheckConstraint("action IN ('create','set_password','deactivate','reactivate')", name="ck_account_events_action"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

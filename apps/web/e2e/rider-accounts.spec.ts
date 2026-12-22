@@ -4,7 +4,7 @@ import { Api, ensureDepots, expectNoBrowserStorage, expectNoHorizontalOverflow, 
 
 const PW = "first-Rider-secret-1", NEW_PW = "second-Rider-secret-2";
 
-test("admin creates a rider, sets a new password and deactivates them", async ({ page, browser }) => {
+test("admin creates a rider, sets a new password, deactivates and reactivates them", async ({ page, browser }) => {
   const username = `m7_${test.info().project.name}`;
   await signIn(page, "admin_e2e");
   const admin = await Api.of(page);
@@ -65,6 +65,14 @@ test("admin creates a rider, sets a new password and deactivates them", async ({
   await expect(phone).toHaveURL(/\/login$/);
   await logIn(NEW_PW);
   await expect(refused).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+
+  await row.getByRole("button", { name: "Reactivate" }).click();
+  await expect(row.getByRole("status")).toHaveText("Reactivated.");
+  await phone.reload();
+  await expect(phone).toHaveURL(/\/login$/);   // the old session stays ended
+  await logIn(NEW_PW);
+  await expect(phone.getByRole("button", { name: "Log out" })).toBeVisible();
 
   await expectNoHorizontalOverflow(page);
   await expectNoBrowserStorage(page);

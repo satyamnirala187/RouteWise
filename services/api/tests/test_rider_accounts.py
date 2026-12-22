@@ -1,4 +1,4 @@
-"""Rider accounts in the admin portal (M7): create, set password, deactivate. Admin-only access and CSRF on these routes are
+"""Rider accounts in the admin portal (M7): create, set password, deactivate, reactivate. Admin-only access and CSRF on these routes are
 checked for every admin endpoint in test_permissions.py; deactivation against running plans in test_account_deactivation.py."""
 
 import io
@@ -28,7 +28,7 @@ def events(db) -> list[tuple]:
 
 def test_account_routes_are_under_the_checks_every_admin_route_gets(app):
     assert {("POST", "/api/admin/riders"), ("PUT", "/api/admin/riders/{rider_id}/password"),
-            ("POST", "/api/admin/riders/{rider_id}/deactivate")} <= set(all_api_routes(app))
+            ("POST", "/api/admin/riders/{rider_id}/deactivate"), ("POST", "/api/admin/riders/{rider_id}/reactivate")} <= set(all_api_routes(app))
 
 
 def test_a_refused_request_changes_nothing(app, admin, db):
@@ -40,6 +40,7 @@ def test_a_refused_request_changes_nothing(app, admin, db):
         assert b.send("POST", "/api/admin/riders", json={**BODY, "username": "other"}, **kw).status_code == 403
         assert b.send("PUT", f"/api/admin/riders/{rider}/password", json={"password": NEW_PW}, **kw).status_code == 403
         assert b.send("POST", f"/api/admin/riders/{rider}/deactivate", **kw).status_code == 403
+        assert b.send("POST", f"/api/admin/riders/{rider}/reactivate", **kw).status_code == 403
     assert events(db) == before and rb.get("/api/auth/session").status_code == 200
     assert db.scalar(select(User).where(User.username == "other")) is None
 
@@ -127,10 +128,33 @@ def test_deactivation_signs_the_rider_out_and_marks_their_round_out_of_date(worl
     assert events(db) == [("admin1", "deactivate", "rider_c")]
 
 
+def test_reactivation_allows_a_fresh_sign_in_and_leaves_the_plan_out_of_date(world, db):  # noqa: F811
+    w = world
+    plan_now(w)
+    old, url = w.browsers["Rider C"], f"/api/admin/riders/{w.ids['Rider C']}"
+    assert w.admin.send("POST", f"{url}/deactivate").status_code == 200
+    for _ in range(5):  # tries while deactivated must not keep the rider locked out afterwards
+        assert Browser(w.app).login("rider_c").status_code == 401
+    db.expire_all()
+    version = db.get(DeliveryRound, w.rid).input_version
+    for _ in range(2):  # a second tap changes nothing and is not logged twice
+        r = w.admin.send("POST", f"{url}/reactivate")
+        assert r.status_code == 200 and r.json()["account_active"] is True and r.json()["username"] == "rider_c"
+    assert old.get("/api/auth/session").status_code == 401  # the old session stays ended
+    fresh = Browser(w.app)
+    assert fresh.login("rider_c").status_code == 200 and fresh.get("/api/rider/rounds").status_code == 200
+    assert events(db) == [("admin1", "deactivate", "rider_c"), ("admin1", "reactivate", "rider_c")]
+    assert db.get(DeliveryRound, w.rid).input_version == version
+    assert w.admin.get(f"/api/admin/rounds/{w.rid}/plan").json()["out_of_date"] is True
+    plan_now(w)  # only a new plan makes the round usable again
+    assert w.admin.get(f"/api/admin/rounds/{w.rid}/plan").json()["out_of_date"] is False
+
+
 def test_the_portal_cannot_reach_an_admin_account(app, admin, db):
     make_user(app, "admin2", "admin")
     for user_id in db.scalars(select(User.id)):
         assert admin.send("POST", f"/api/admin/riders/{user_id}/deactivate").status_code == 404
+        assert admin.send("POST", f"/api/admin/riders/{user_id}/reactivate").status_code == 404
         assert admin.send("PUT", f"/api/admin/riders/{user_id}/password", json={"password": NEW_PW}).status_code == 404
     assert admin.send("POST", "/api/admin/riders", json={**BODY, "role": "admin"}).status_code == 201
     assert db.scalar(select(User.role).where(User.username == "dev.r")) == "rider"

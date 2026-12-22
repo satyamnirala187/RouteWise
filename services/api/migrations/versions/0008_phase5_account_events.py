@@ -23,7 +23,7 @@ def upgrade() -> None:
         sa.Column('actor_id', sa.UUID(), sa.ForeignKey('users.id'), nullable=True),
         sa.Column('action', sa.String(length=16), nullable=False),
         sa.Column('user_id', sa.UUID(), sa.ForeignKey('users.id'), nullable=False),
-        sa.CheckConstraint("action IN ('create','set_password','deactivate')", name='ck_account_events_action'),
+        sa.CheckConstraint("action IN ('create','set_password','deactivate','reactivate')", name='ck_account_events_action'),
     )
 
 
