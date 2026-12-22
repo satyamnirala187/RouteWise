@@ -96,6 +96,19 @@ class Session(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class AccountEvent(Base):
+    """Audit log of account changes: who did what to which account, and when. Never a password or its hash."""
+
+    __tablename__ = "account_events"
+    __table_args__ = (CheckConstraint("action IN ('create','set_password','deactivate')", name="ck_account_events_action"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)  # NULL = the command line
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+
+
 class LoginFailure(Base):
     __tablename__ = "login_failures"
 

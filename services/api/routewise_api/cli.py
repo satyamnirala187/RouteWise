@@ -16,11 +16,11 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select
 
-from .accounts import deactivate_user, revoke_sessions
+from .accounts import LastAdminError, create_user, deactivate_user, set_password
 from .config import load_settings
 from .db import make_engine, make_session_factory
-from .models import Rider, User
-from .security import MIN_PASSWORD_LENGTH, hash_password
+from .models import User
+from .security import MIN_PASSWORD_LENGTH
 
 
 def _read_password() -> str:
@@ -47,30 +47,30 @@ def main(argv: list[str] | None = None) -> int:
     settings = load_settings()
     factory = make_session_factory(make_engine(settings.database_url))
     username = args.username.strip().lower()
+    now = datetime.now(timezone.utc)
     with factory() as db:
         if args.cmd == "create-user":
             if db.scalar(select(User).where(User.username == username)):
                 raise SystemExit("That username already exists")
-            user = User(username=username, role=args.role, password_hash=hash_password(_read_password()))
-            db.add(user)
-            db.flush()
-            if args.role == "rider":
-                db.add(Rider(user_id=user.id, display_name=args.name or username, vehicle=args.vehicle))
+            if create_user(db, username, args.role, _read_password(), now, actor_id=None, name=args.name,
+                           vehicle=args.vehicle) is None:
+                raise SystemExit("That username already exists")
             db.commit()
             print(f"created {args.role} '{username}'")
         else:
             user = db.scalar(select(User).where(User.username == username))
             if user is None:
                 raise SystemExit("No such user")
-            now = datetime.now(timezone.utc)
             if args.cmd == "set-password":
                 # Ends every existing session; not planning input, so no plan is invalidated.
-                user.password_hash = hash_password(_read_password())
-                revoke_sessions(db, user.id, now)
+                set_password(db, user.id, _read_password(), now, actor_id=None)
                 db.commit()
                 print(f"set-password: done for '{username}'")
             else:
-                done = deactivate_user(db, user.id, now)
+                try:
+                    done = deactivate_user(db, user.id, now, actor_id=None)
+                except LastAdminError:
+                    raise SystemExit("This is the last active admin; create another admin first") from None
                 print(f"deactivate: done for '{username}'"
                       + (f"; planning input changed in {len(done.rounds_invalidated)} round(s), re-plan them"
                          if done.rounds_invalidated else ""))

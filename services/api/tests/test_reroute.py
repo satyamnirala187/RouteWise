@@ -505,7 +505,7 @@ def _ownership(w):
 def _deactivate(w):
     user_id = w.db.scalar(select(User.id).where(User.username == "rider_a"))
     with w.app.state.session_factory() as s:
-        accounts.deactivate_user(s, user_id, w.app.state.clock())
+        accounts.deactivate_user(s, user_id, w.app.state.clock(), actor_id=None)
 
     class Ok:
         status_code = 200

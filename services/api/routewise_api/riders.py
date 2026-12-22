@@ -109,7 +109,7 @@ def configuration_issues(rr: RoundRider, endpoint: RiderEndpoint | None, depots:
     issues = []
     if not account_active:
         issues.append({"code": "account_inactive",
-                       "reason": "the rider's account is deactivated; remove them from this round or reactivate the account"})
+                       "reason": "the rider's account is deactivated; remove them from this round"})
     start = depots.get(rr.start_kind)
     if start is None:
         issues.append({"code": "start_depot_missing",

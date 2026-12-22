@@ -1,6 +1,6 @@
-"""Admin endpoints for Phase 2A: Office/Warehouse, rider profiles and per-round rider setup.
-
-Accounts are still created and deactivated only through the CLI. There is no endpoint that
+"""Admin endpoints for Phase 2A: Office/Warehouse, rider profiles and per-round rider setup;
+and rider accounts (M7): create, set password, deactivate. Admin accounts exist only in the CLI:
+every account endpoint takes a rider id, so it cannot reach an admin. There is no endpoint that
 selects or confirms a destination for a rider, and no admin response carries Home/Custom
 destination coordinates (see riders.py for the confirmation and locking rules)."""
 
@@ -11,11 +11,12 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field, StrictInt
+from pydantic import BaseModel, Field, SecretStr, StrictInt, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session as DBSession
 
+from ..accounts import create_user, deactivate_user, set_password
 from ..config import Settings
 from ..deps import CurrentUser, get_db, get_now, get_settings, require_admin
 from ..locations import manual_pin
@@ -33,12 +34,14 @@ from ..riders import (
     lock_round_rider,
     rider_profile_view,
 )
+from ..security import MIN_PASSWORD_LENGTH
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
 Vehicle = Literal["scooter", "bike"]
 StartKind = Literal["office", "warehouse"]
 Capacity = Annotated[StrictInt, Field(ge=1, le=MAX_CAPACITY)]
+Password = Annotated[SecretStr, Field(min_length=MIN_PASSWORD_LENGTH, max_length=256)]  # 256: the sign-in limit
 
 
 # ------------------------------------------------------------------ Office and Warehouse
@@ -144,6 +147,52 @@ def edit_rider(rider_id: uuid.UUID, body: RiderPatch, db: DBSession = Depends(ge
         rider.vehicle = body.default_vehicle
     rider.version += 1
     return rider_profile_view(rider, db.get(User, rider.user_id))
+
+
+# ------------------------------------------------------------------ rider accounts
+
+
+class RiderIn(BaseModel):
+    username: Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[A-Za-z0-9._-]{3,64}$")]
+    display_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    default_vehicle: Vehicle
+    password: Password
+
+
+class PasswordIn(BaseModel):
+    password: Password
+
+
+def _rider_or_404(db: DBSession, rider_id: uuid.UUID) -> Rider:
+    rider = db.get(Rider, rider_id)
+    if rider is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Rider not found")
+    return rider
+
+
+@router.post("/riders", status_code=status.HTTP_201_CREATED)
+def create_rider(body: RiderIn, current: CurrentUser = Depends(require_admin), db: DBSession = Depends(get_db, scope="function"),
+                 now: datetime = Depends(get_now)) -> dict:
+    user_id = create_user(db, body.username, "rider", body.password.get_secret_value(), now, actor_id=current.user.id,
+                          name=body.display_name, vehicle=body.default_vehicle)
+    if user_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "That username is taken")
+    return rider_profile_view(db.scalar(select(Rider).where(Rider.user_id == user_id)), db.get(User, user_id))
+
+
+@router.put("/riders/{rider_id}/password")
+def set_rider_password(rider_id: uuid.UUID, body: PasswordIn, current: CurrentUser = Depends(require_admin),
+                       db: DBSession = Depends(get_db, scope="function"), now: datetime = Depends(get_now)) -> dict:
+    set_password(db, _rider_or_404(db, rider_id).user_id, body.password.get_secret_value(), now, actor_id=current.user.id)
+    return {"ok": True}
+
+
+@router.post("/riders/{rider_id}/deactivate")
+def deactivate_rider(rider_id: uuid.UUID, current: CurrentUser = Depends(require_admin),
+                     db: DBSession = Depends(get_db, scope="function"), now: datetime = Depends(get_now)) -> dict:
+    user_id = _rider_or_404(db, rider_id).user_id
+    done = deactivate_user(db, user_id, now, actor_id=current.user.id)
+    return {**rider_profile_view(db.get(Rider, rider_id), db.get(User, user_id)), "rounds_invalidated": len(done.rounds_invalidated)}
 
 
 # ------------------------------------------------------------------ per-round rider setup
