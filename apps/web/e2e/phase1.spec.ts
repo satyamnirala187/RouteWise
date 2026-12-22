@@ -50,30 +50,29 @@ test("admin imports, previews, saves, fixes a pin and edits an order", async ({ 
   await page.getByRole("button", { name: "Save 3 orders" }).click();
 
   await expect(page).toHaveURL(/\/admin\/prepare$/);
-  const readiness = page.getByTestId("readiness");
-  await expect(readiness).toContainText("1 of 3 orders need a valid pin");
+  const summary = page.getByTestId("readiness");
+  await expect(summary).toContainText("1 needs fixing");
   await expect(page.getByText("Test Customer E3")).toBeVisible();
   await shot(page, "03-orders-blocked");
 
-  // Open the order that needs a pin and set it manually.
-  const isMobile = test.info().project.name === "mobile";
-  const item = isMobile
-    ? page.getByTestId("order-card").filter({ hasText: "Test Customer E3" })
-    : page.getByTestId("order-row").filter({ hasText: "Test Customer E3" });
-  await item.getByRole("button", { name: "Edit" }).click();
+  // Open the order that needs a pin (its Fix pin drawer) and set it manually.
+  const item = page.getByTestId("order-row").filter({ hasText: "Test Customer E3" });
+  await item.getByRole("button", { name: /^Fix pin/ }).click();
   const editor = page.getByTestId("order-editor");
   await expect(editor).toContainText("Needs a pin");
   await editor.getByLabel(/Set pin manually/).fill("28.6883, 77.2148");
   await editor.getByRole("button", { name: "Save pin" }).click();
   await expect(editor.getByRole("status")).toHaveText("Pin saved.");
-  await expect(readiness).toContainText("All 3 orders have a valid pin");
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(summary).toContainText("3 ready");
 
   // Edit status (only the three allowed values are offered).
-  const status = editor.getByLabel("Status");
+  await page.getByTestId("order-row").filter({ hasText: "Test Customer E3" }).getByRole("button", { name: /^Edit / }).click();
+  const status = page.getByTestId("order-editor").getByLabel("Status");
   await expect(status.locator("option")).toHaveText(["Pending", "Postponed", "Completed"]);
   await status.selectOption("Postponed");
-  await editor.getByRole("button", { name: "Save details" }).click();
-  await expect(editor.getByRole("status")).toHaveText("Saved.");
+  await page.getByTestId("order-editor").getByRole("button", { name: "Save details" }).click();
+  await expect(page.getByTestId("order-editor").getByRole("status")).toHaveText("Saved.");
   await shot(page, "04-order-edited");
 });
 

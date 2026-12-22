@@ -1,20 +1,24 @@
 import { useState, type FormEvent } from "react";
 import { api, ApiError, STATUSES, type AdminOrder, type RoundRider, type Status } from "../api";
+import { blackPill } from "../ui/primitives";
 import { mapsUrl } from "./Badges";
 
 const input =
   "mt-1 block min-h-11 w-full rounded-md border border-slate-300 px-3 text-base focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30";
+
+const DRAWER_INPUT = "mt-1 block min-h-12 w-full rounded-[13px] border-2 border-rw-line bg-rw-paper px-4 text-lg font-normal text-rw-ink";
 
 function parseCoords(text: string): [number, number] | null {
   const m = text.trim().match(/^(-?\d{1,3}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)$/);
   return m ? [Number(m[1]), Number(m[2])] : null;
 }
 
-export default function OrderEditor({ order, riders = [], onSaved, onClose, onUnauthorized }: {
+export default function OrderEditor({ order, riders = [], part, onSaved, onClose, onUnauthorized }: {
   order: AdminOrder;
   riders?: RoundRider[];  // participating riders of the round (owner-lock choices)
+  part?: "location";      // the Fix-pin drawer shows only the location forms
   onSaved: (o: AdminOrder) => void;
-  onClose: () => void;
+  onClose?: () => void;   // omitted when the surrounding drawer already has Close
   onUnauthorized: () => void;
 }) {
   const [form, setForm] = useState({
@@ -105,8 +109,8 @@ export default function OrderEditor({ order, riders = [], onSaved, onClose, onUn
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
 
   return (
-    <div className="space-y-4 rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200" data-testid="order-editor">
-      <form onSubmit={saveDetails} className="grid gap-3 sm:grid-cols-2">
+    <div className={part ? "space-y-4" : "space-y-4 rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200"} data-testid="order-editor">
+      {!part && <form onSubmit={saveDetails} className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm font-medium">Name<input className={input} value={form.customer_name} onChange={set("customer_name")} required /></label>
         <label className="text-sm font-medium">Product<input className={input} value={form.product} onChange={set("product")} required /></label>
         <label className="text-sm font-medium">Contact<input className={input} value={form.contact} onChange={set("contact")} inputMode="tel" required /></label>
@@ -120,35 +124,35 @@ export default function OrderEditor({ order, riders = [], onSaved, onClose, onUn
         </label>
         <div className="flex gap-2 sm:col-span-2">
           <button disabled={busy} className="min-h-11 rounded-md bg-brand-600 px-4 font-semibold text-white disabled:opacity-60">Save details</button>
-          <button type="button" onClick={onClose} className="min-h-11 rounded-md px-4 font-medium text-slate-700 ring-1 ring-slate-300">Close</button>
+          {onClose && <button type="button" onClick={onClose} className="min-h-11 rounded-md px-4 font-medium text-slate-700 ring-1 ring-slate-300">Close</button>}
         </div>
-      </form>
+      </form>}
 
-      <div className="space-y-3 border-t border-slate-200 pt-3">
-        <h3 className="text-sm font-semibold">Location</h3>
+      <div className={part ? "space-y-3" : "space-y-3 border-t border-slate-200 pt-3"}>
+        {!part && <h3 className="text-sm font-semibold">Location</h3>}
         {order.location.state !== "resolved" && (
           <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
-            Needs a pin: {order.location.note}. Planning stays blocked until this is fixed.
+            Needs a pin: {order.location.note}
           </p>
         )}
-        <form onSubmit={savePin} className="flex flex-wrap items-end gap-2">
-          <label className="min-w-56 flex-1 text-sm font-medium">Set pin manually (latitude, longitude)
-            <input className={input} value={coords} onChange={(e) => setCoords(e.target.value)} placeholder="28.6883, 77.2148" />
+        <form onSubmit={savePin} className={part ? "space-y-3" : "flex flex-wrap items-end gap-2"}>
+          <label className={part ? "block text-base font-bold" : "min-w-56 flex-1 text-sm font-medium"}>Set pin manually (latitude, longitude)
+            <input className={part ? DRAWER_INPUT : input} value={coords} onChange={(e) => setCoords(e.target.value)} placeholder="28.6883, 77.2148" />
           </label>
-          <button disabled={busy} className="min-h-11 rounded-md bg-slate-800 px-4 font-semibold text-white disabled:opacity-60">Save pin</button>
+          <button disabled={busy} className={part ? `${blackPill} h-14 w-full text-lg disabled:opacity-40` : "min-h-11 rounded-md bg-slate-800 px-4 font-semibold text-white disabled:opacity-60"}>Save pin</button>
         </form>
-        <form onSubmit={checkLink} className="flex flex-wrap items-end gap-2">
-          <label className="min-w-56 flex-1 text-sm font-medium">Or replace the Google Maps link
-            <input className={input} value={link} onChange={(e) => setLink(e.target.value)} />
+        <form onSubmit={checkLink} className={part ? "space-y-3" : "flex flex-wrap items-end gap-2"}>
+          <label className={part ? "block text-base font-bold" : "min-w-56 flex-1 text-sm font-medium"}>Or replace the Google Maps link
+            <input className={part ? DRAWER_INPUT : input} value={link} onChange={(e) => setLink(e.target.value)} />
           </label>
-          <button disabled={busy} className="min-h-11 rounded-md px-4 font-semibold ring-1 ring-slate-400 disabled:opacity-60">Check link</button>
+          <button disabled={busy} className={part ? "inline-flex min-h-11 w-full items-center justify-center rounded-full border-2 border-rw-ink px-7 text-base font-extrabold text-rw-ink disabled:opacity-40" : "min-h-11 rounded-md px-4 font-semibold ring-1 ring-slate-400 disabled:opacity-60"}>Check link</button>
         </form>
         {order.location.lat != null && order.location.lng != null && (
           <a className="inline-block text-sm font-medium text-brand-700 underline" target="_blank" rel="noopener noreferrer"
             href={mapsUrl(order.location.lat, order.location.lng)}>Check this pin in Google Maps ↗</a>
         )}
       </div>
-      <form onSubmit={savePlanning} className="space-y-3 border-t border-slate-200 pt-3" aria-label="Planning">
+      {!part && <form onSubmit={savePlanning} className="space-y-3 border-t border-slate-200 pt-3" aria-label="Planning">
         <h3 className="text-sm font-semibold">Planning</h3>
         <p className="text-sm text-slate-700" data-testid="assigned-rider">
           Assigned rider (from the current plan): <b>{assigned ? names[assigned] ?? "a rider not in this round" : "none yet"}</b>
@@ -170,7 +174,7 @@ export default function OrderEditor({ order, riders = [], onSaved, onClose, onUn
           </label>
         </div>
         <button disabled={busy} className="min-h-11 rounded-md bg-slate-800 px-4 font-semibold text-white disabled:opacity-60">Save planning</button>
-      </form>
+      </form>}
       {message && (
         <p role={message.kind === "error" ? "alert" : "status"}
           className={`rounded-md px-3 py-2 text-sm ${message.kind === "error" ? "bg-red-50 text-red-800" : message.kind === "warn" ? "bg-orange-50 text-orange-900" : "bg-emerald-50 text-emerald-900"}`}>

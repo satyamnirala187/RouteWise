@@ -7,7 +7,7 @@ import { useErrorHandler } from "../useRounds";
 const DEPOT_NAME: Record<DepotKind, string> = { office: "Office", warehouse: "Warehouse" };
 
 // Office/Warehouse and rider profiles (2C). Accounts are created and deactivated with the CLI.
-export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () => void }) {
+export default function SettingsPage({ onUnauthorized, embedded = false }: { onUnauthorized: () => void; embedded?: boolean }) {
   const [depots, setDepots] = useState<Depots | null>(null);
   const [riders, setRiders] = useState<RiderProfile[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +21,7 @@ export default function SettingsPage({ onUnauthorized }: { onUnauthorized: () =>
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Office, Warehouse and riders</h1>
+      {!embedded && <h1 className="text-xl font-semibold">Office, Warehouse and riders</h1>}
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
       {depots === null || riders === null ? <p role="status" className="text-slate-500">Loading…</p> : (
         <>

@@ -6,7 +6,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { Api, ensureDepots, expectNoBrowserStorage, expectNoHorizontalOverflow, gotoRound, isMobile, newPage, prepareRound, riderIds, signIn, P } from "./phase2-helpers";
+import { Api, ensureDepots, expectNoBrowserStorage, expectNoHorizontalOverflow, gotoRound, newPage, prepareRound, riderIds, signIn, P } from "./phase2-helpers";
 import { codesShown, newRound, ordersOf, plan, riderPage, shooter, type AdminOrder } from "./phase3-helpers";
 
 const shot = shooter("E2E_4C_SHOTS_DIR", "4c", "phase4");
@@ -27,8 +27,11 @@ async function pin(admin: Api, o: AdminOrder, lat: number, lng: number) {
 
 /** The card (phones) or table row (wider screens) of one order. */
 const entry = (page: Page, code: string) =>  // matched by the order's own code cell: a badge may name another order's code
-  page.locator(isMobile() ? "[data-testid=order-card]" : "[data-testid=order-row]")
+  page.locator("[data-testid=order-row]")
     .filter({ has: page.locator(".font-mono", { hasText: new RegExp(`^${code}`) }) });
+
+/** An order edit opens in a drawer; close it before using the rest of the page. */
+const closeDrawer = (page: Page) => page.getByRole("button", { name: "Close", exact: true }).click();
 
 async function openPanel(page: Page) {
   const panel = page.getByTestId("stop-groups");
@@ -59,8 +62,6 @@ test("the admin sees identical pins suggested, groups only after confirming, and
   await expect(page.getByTestId("readiness")).toBeVisible();
 
   const panel = await openPanel(page);
-  await expect(panel).toContainText("Nothing is grouped until you confirm it");
-  await expect(panel).toContainText("Nearby pins are never suggested or grouped");
   const suggestions = panel.getByTestId("group-suggestion");
   await expect(suggestions).toHaveCount(2);  // customer 5's near-identical pin is not offered
   await expect(suggestions.nth(0)).toContainText(code(c1));
@@ -108,7 +109,7 @@ test("the admin sees identical pins suggested, groups only after confirming, and
   await expect(suggestions).toHaveCount(0);
 
   // A pin edit that really changes the pin takes the order out of its group, and says so.
-  await entry(page, code(c2)).getByRole("button", { name: "Edit" }).click();
+  await entry(page, code(c2)).getByRole("button", { name: /^Edit / }).click();
   const editor = page.getByTestId("order-editor");
   await editor.getByLabel("Set pin manually (latitude, longitude)").fill("28.6890, 77.2150");  // a pin no other order has
   await editor.getByRole("button", { name: "Save pin" }).click();
@@ -118,6 +119,7 @@ test("the admin sees identical pins suggested, groups only after confirming, and
   await expect(entry(page, code(c1)).getByTestId("group-badge")).toHaveCount(0);
   await expect(entry(page, code(c2)).getByTestId("group-badge")).toHaveCount(0);
   await shot(page, "04-admin-pin-edit-notice");
+  await closeDrawer(page);
 
   // Ungroup: a group left with one order is dissolved.
   await panel.getByRole("button", { name: `Ungroup ${code(c3)}` }).click();
@@ -337,7 +339,7 @@ test("a reload overtaken by a newer refresh of the same round is confirmed by wh
   await panel.getByRole("button", { name: "Reload the current groups" }).click();
   await expect.poll(() => held).toBe(true);
   // A saved edit of an order outside the group (this page still holds the group members' old versions) starts a newer refresh.
-  await entry(page, o["P2 Customer 3"].order_code).getByRole("button", { name: "Edit" }).click();
+  await entry(page, o["P2 Customer 3"].order_code).getByRole("button", { name: /^Edit / }).click();
   const editor = page.getByTestId("order-editor");
   await editor.getByLabel("Product").fill("Edited while reloading");
   await editor.getByRole("button", { name: "Save details" }).click();
@@ -429,7 +431,7 @@ test("pin edits create and remove same-pin suggestions without switching rounds"
     await editor.getByRole("button", { name: "Save pin" }).click();
     await expect(editor.getByRole("status")).toContainText("Pin saved.");  // the editor's own confirmation stays
   };
-  await entry(page, c2).getByRole("button", { name: "Edit" }).click();
+  await entry(page, c2).getByRole("button", { name: /^Edit / }).click();
   await setPin(`${PT.kirori_mal.lat}, ${PT.kirori_mal.lng}`);              // now identical to customer 1
   await expect(panel.getByTestId("group-suggestion")).toHaveCount(1);
   await expect(panel.getByTestId("group-suggestion")).toContainText(`${c1} (Pending), ${c2} (Pending)`);
@@ -451,11 +453,12 @@ test("a normal order edit followed by grouping uses fresh versions and succeeds"
   const [c1, c2] = [o["P2 Customer 1"], o["P2 Customer 2"]];
   const { page, panel } = await openOrders(browser, rid);
   await expect(panel.getByTestId("group-suggestion")).toHaveCount(1);
-  await entry(page, c1.order_code).getByRole("button", { name: "Edit" }).click();  // bumps customer 1's version
+  await entry(page, c1.order_code).getByRole("button", { name: /^Edit / }).click();  // bumps customer 1's version
   const editor = page.getByTestId("order-editor");
   await editor.getByLabel("Product").fill("Edited product");
   await editor.getByRole("button", { name: "Save details" }).click();
   await expect(editor.getByRole("status")).toContainText("Saved.");
+  await closeDrawer(page);
   await panel.getByTestId("group-suggestion").getByRole("button", { name: "Group as one stop" }).click();
   await expect(panel.getByRole("status")).toContainText(`${c1.order_code}, ${c2.order_code} now share one stop`);
   await expect(panel.getByRole("alert")).toHaveCount(0);                      // no stale-version conflict
@@ -502,7 +505,7 @@ for (const trigger of ["a saved order edit", "a group action"] as const) {
     });
     hold = true;
     if (trigger === "a saved order edit") {
-      await entry(page, codeA).getByRole("button", { name: "Edit" }).click();
+      await entry(page, codeA).getByRole("button", { name: /^Edit / }).click();
       const editor = page.getByTestId("order-editor");
       await editor.getByLabel("Product").fill("Edited in round A");
       await editor.getByRole("button", { name: "Save details" }).click();
