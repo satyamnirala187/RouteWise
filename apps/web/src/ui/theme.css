@@ -1,0 +1,24 @@
+/* The approved UI tokens (owner handover HANDOVER.md 4.1). rw- prefixed so no existing utility changes.
+   Imported from index.css because Tailwind reads @theme only there. */
+@theme {
+  --color-rw-ink: #11110f;
+  --color-rw-canvas: #faf6ea;
+  --color-rw-sidebar: #fbf7ec;
+  --color-rw-paper: #fff8e6;
+  --color-rw-card: #fffbf0;
+  --color-rw-deep: #f3ecd9;
+  --color-rw-line: #d8d0be;
+  --color-rw-divider: #eee5cf;
+  --color-rw-muted: #57534e;
+  --color-rw-tealdark: #0f766e;
+  --color-rw-green: #059669;
+  --color-rw-teal: #17bc92;
+  --color-rw-amber: #d97706;
+  --color-rw-blue: #1f7cff;
+  --color-rw-yellow: #f7be0a;
+  --color-rw-red: #dc2626;
+  --color-rw-highlight: #fff3c4;
+  --color-rw-map: #eef5ec;
+  --color-rw-pink: #fb4290;
+  --color-rw-checkwash: #dff5ec;
+}

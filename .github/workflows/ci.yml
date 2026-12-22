@@ -38,6 +38,7 @@ jobs:
       - run: npm run typecheck
       - run: npx vitest run
       - run: npx vite build
+      - run: npm run check:dist
       - run: npm audit --audit-level=high
 
   api:

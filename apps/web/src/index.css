@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./ui/theme.css";
 
 @theme {
   --color-brand-600: oklch(0.52 0.15 255);
