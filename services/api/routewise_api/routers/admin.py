@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DBSession
 
@@ -86,8 +86,8 @@ def _build_preview(data: bytes, filename: str, current: CurrentUser, db: DBSessi
     deadline = time.monotonic() + settings.import_link_budget_s  # total for every link check in this import
     for row in parsed.rows:
         loc_out = None
-        link = row.values.get("location")
-        if link and not any(i["field"] == "location" and i["severity"] == "error" for i in row.issues):
+        link = row.values.get("location") or ""
+        if not any(i["field"] == "location" and i["severity"] == "error" for i in row.issues):
             budget_left = time.monotonic() < deadline and short_links < MAX_SHORT_LINKS_PER_IMPORT
             allow = settings.resolve_short_links and budget_left
             reason = "link checks disabled" if not settings.resolve_short_links else "per-import link-check limit reached"
@@ -141,9 +141,23 @@ def get_import(import_id: uuid.UUID, db: DBSession = Depends(get_db, scope="func
     return _preview_view(_get_preview(db, import_id, now))
 
 
+def _new_order(db: DBSession, round_id: uuid.UUID, source_row: int, name: str, product: str, contact: str,
+               instructions: str | None, link: str, loc: LocationResult) -> Order:
+    order = Order(order_code=next_order_code(db), round_id=round_id, source_row=source_row, customer_name=name,
+                  product=product, contact=contact, instructions=instructions, location_link=link, status="Pending")
+    apply_location(order, loc)
+    db.add(order)
+    return order
+
+
+class CommitIn(BaseModel):
+    partial: StrictBool = False  # true only when the admin chose to import the valid rows and skip the others
+
+
 @router.post("/imports/{import_id}/commit")
 def commit_import(
     import_id: uuid.UUID,
+    body: CommitIn = CommitIn(),
     current: CurrentUser = Depends(require_admin),
     db: DBSession = Depends(get_db, scope="function"),
     now: datetime = Depends(get_now),
@@ -151,24 +165,26 @@ def commit_import(
     batch = _get_preview(db, import_id, now)
     if batch.state != "preview":
         raise HTTPException(status.HTTP_409_CONFLICT, "This import was already saved or discarded")
-    if not batch.summary.get("can_commit"):
+    errors = {r["row"]: [i["message"] for i in r["issues"] if i["severity"] == "error"] for r in batch.rows or []}
+    valid = [r for r in batch.rows or [] if not errors[r["row"]]]
+    if not (batch.summary.get("can_commit") or (body.partial and valid and not batch.summary["file_errors"])):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Fix the errors shown in the preview, then upload again")
     local = now.astimezone(DELIVERY_TZ)  # admins read times in Delhi, not UTC
     rnd = DeliveryRound(name=f"Import {local:%d %b %Y %H:%M} IST — {batch.filename}"[:120], created_by=current.user.id)
     db.add(rnd)
     db.flush()
-    for r in batch.rows or []:
+    for r in valid:
         v, loc = r["values"], r["location"] or {}
-        order = Order(order_code=next_order_code(db), round_id=rnd.id, source_row=r["row"],
-                      customer_name=v["name"], product=v["product"], contact=v["contact"],
-                      instructions=v.get("instructions"), location_link=v["location"], status="Pending")
-        apply_location(order, LocationResult(loc.get("state", "needs_correction"), loc.get("lat"), loc.get("lng"),
-                                             loc.get("source"), loc.get("note") or "location not checked"))
-        db.add(order)
+        _new_order(db, rnd.id, r["row"], v["name"], v["product"], v["contact"], v.get("instructions"), v["location"] or "",
+                   LocationResult(loc.get("state", "needs_correction"), loc.get("lat"), loc.get("lng"),
+                                  loc.get("source"), loc.get("note") or "location not checked"))
+    # The fix queue: row numbers and reasons only. The reasons are the importer's own words, never a cell's content.
+    skipped = [{"row": n, "reasons": reasons} for n, reasons in errors.items() if reasons]
+    batch.summary = {**batch.summary, "skipped": skipped}
     batch.state, batch.rows, batch.round_id = "committed", None, rnd.id  # drop the duplicate copy of customer data
     db.flush()
     count = db.scalar(select(func.count()).select_from(Order).where(Order.round_id == rnd.id))
-    return {"round_id": str(rnd.id), "orders_created": count}
+    return {"round_id": str(rnd.id), "orders_created": count, "skipped": len(skipped)}
 
 
 @router.delete("/imports/{import_id}")
@@ -178,6 +194,51 @@ def discard_import(import_id: uuid.UUID, db: DBSession = Depends(get_db, scope="
         raise HTTPException(status.HTTP_409_CONFLICT, "Only a preview can be discarded")
     batch.state, batch.rows = "discarded", None
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ fix queue: rows a partial import skipped
+
+
+@router.get("/rounds/{round_id}/skipped-rows")
+def skipped_rows(round_id: uuid.UUID, db: DBSession = Depends(get_db, scope="function")) -> list[dict]:
+    if db.get(DeliveryRound, round_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Round not found")
+    batch = db.scalar(select(ImportBatch).where(ImportBatch.round_id == round_id))
+    return batch.summary.get("skipped", []) if batch else []
+
+
+class SkippedRowIn(BaseModel):
+    customer_name: str = Field(max_length=1000)
+    product: str = Field(max_length=2000)
+    contact: str = Field(max_length=200)
+    location_link: str = Field(default="", max_length=2048)
+    instructions: str | None = Field(default=None, max_length=4000)
+
+
+@router.post("/rounds/{round_id}/skipped-rows/{row}", status_code=status.HTTP_201_CREATED)
+def add_skipped_row(round_id: uuid.UUID, row: int, body: SkippedRowIn, db: DBSession = Depends(get_db, scope="function"),
+                    settings: Settings = Depends(get_settings)) -> dict:
+    """The admin completes one skipped row: it becomes an order of the same round and leaves the queue. The
+    batch row lock makes a repeated request find the row gone (404), so it never adds a second order."""
+    batch = db.scalar(select(ImportBatch).where(ImportBatch.round_id == round_id).with_for_update())
+    queue = batch.summary.get("skipped", []) if batch else []
+    left = [s for s in queue if s["row"] != row]
+    if len(left) == len(queue):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "This row is no longer waiting to be fixed")
+    try:
+        name = validate_text("name", body.customer_name, required=True)
+        product = validate_text("product", body.product, required=True)
+        contact = validate_text("contact", body.contact, required=True)
+        instructions = validate_text("instructions", body.instructions, required=False)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    link = body.location_link.strip()
+    loc = resolve_link(link, allow_network=settings.resolve_short_links, deadline=time.monotonic() + settings.link_budget_s)
+    order = _new_order(db, round_id, row, name, product, contact, instructions, link, loc)
+    batch.summary = {**batch.summary, "skipped": left}
+    db.flush()
+    bump_round_input(db, round_id)
+    return admin_order_view(db, order, settings)
 
 
 # ------------------------------------------------------------------ rounds and orders

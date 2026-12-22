@@ -38,6 +38,9 @@ class Held:
             time.sleep(0.1)
         return self.inner.compute(origins, destinations, profile)
 
+    def snap_distances_m(self, points, profile):
+        return self.inner.snap_distances_m(points, profile)
+
 
 def get_app():
     app = create_app()

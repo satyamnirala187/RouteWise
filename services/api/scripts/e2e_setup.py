@@ -26,7 +26,7 @@ sys.path.insert(0, str(API))
 
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
-from sqlalchemy import create_engine, select, text  # noqa: E402
+from sqlalchemy import create_engine, func, select, text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from routewise_api.config import REPO_ROOT, load_settings  # noqa: E402
@@ -70,7 +70,7 @@ def main() -> int:
             elif u.role == "rider":
                 db.add(Rider(user_id=u.id, display_name="Rider A" if "_a_" in name else "Rider B", vehicle="scooter"))
         db.flush()
-        rnd = DeliveryRound(name="Seeded round (synthetic)", created_by=users["admin_e2e"].id)
+        rnd = DeliveryRound(name="Seeded round (synthetic)", created_by=users["admin_e2e"].id, issued_at=func.now())
         db.add(rnd)
         db.flush()
         riders = {n: db.scalar(select(Rider).where(Rider.user_id == users[n].id)) for n in ("rider_a_e2e", "rider_b_e2e")}

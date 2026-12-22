@@ -7,7 +7,11 @@ the round's current plan, with only the fields a delivery needs. Step 3B adds th
 status updates (Pending → Completed / Postponed, Postponed → Pending). Step 4B adds the rider's own
 reroute (routewise_api/reroute.py): the delivery view follows the rider's EFFECTIVE route (their
 current revision of the current plan, else the plan route), and a destination change after
-planning invalidates only this rider's route (R23)."""
+planning invalidates only this rider's route (R23).
+
+M5: until the admin issues a round (`delivery_rounds.issued_at`), its orders and plan do not exist for
+riders; it looks like a round that has not been planned. Their own setup stays available, because
+planning needs their confirmation."""
 
 from __future__ import annotations
 
@@ -60,7 +64,9 @@ def _rider_view(o: Order) -> dict:
 
 
 def _own_orders(current: CurrentUser):
-    return select(Order).join(Assignment, Assignment.order_id == Order.id).where(Assignment.rider_id == current.rider.id)
+    return (select(Order).join(Assignment, Assignment.order_id == Order.id)
+            .join(DeliveryRound, DeliveryRound.id == Order.round_id)
+            .where(Assignment.rider_id == current.rider.id, DeliveryRound.issued_at.is_not(None)))
 
 
 @router.get("/orders")
@@ -245,8 +251,7 @@ def _place(kind: str | None, depots: dict) -> dict | None:
 
 
 def _own_rounds_with_orders(current: CurrentUser):
-    return (select(Order.round_id).join(Assignment, Assignment.order_id == Order.id)
-            .where(Assignment.rider_id == current.rider.id).distinct())
+    return _own_orders(current).with_only_columns(Order.round_id).distinct()
 
 
 @router.get("/delivery-rounds")
@@ -259,15 +264,16 @@ def my_delivery_rounds(current: CurrentUser = Depends(require_rider), db: DBSess
                         .where(DeliveryRound.id.in_(participating) | DeliveryRound.id.in_(_own_rounds_with_orders(current)))
                         .order_by(DeliveryRound.created_at.desc(), DeliveryRound.id)).all()
     ids = [r.id for r in rounds]
+    issued = [r.id for r in rounds if r.issued_at is not None]
     counts: dict = {}
     for round_id, st, n in db.execute(select(Order.round_id, Order.status, func.count())
                                       .join(Assignment, Assignment.order_id == Order.id)
-                                      .where(Assignment.rider_id == me, Order.round_id.in_(ids))
+                                      .where(Assignment.rider_id == me, Order.round_id.in_(issued))
                                       .group_by(Order.round_id, Order.status)).all():
         counts.setdefault(round_id, {})[st] = n
     setups = {rr.round_id: rr for rr in db.scalars(select(RoundRider).where(RoundRider.rider_id == me,
                                                                            RoundRider.round_id.in_(ids))).all()}
-    planned = set(db.scalars(select(RoutePlan.round_id).where(RoutePlan.round_id.in_(ids), RoutePlan.is_current.is_(True))).all())
+    planned = set(db.scalars(select(RoutePlan.round_id).where(RoutePlan.round_id.in_(issued), RoutePlan.is_current.is_(True))).all())
     out = []
     for r in rounds:
         rr = setups.get(r.id)
@@ -293,15 +299,16 @@ def _delivery_view(db: DBSession, me: uuid.UUID, round_id: uuid.UUID, settings: 
     rnd = db.get(DeliveryRound, round_id, populate_existing=True)
     rr = db.get(RoundRider, (round_id, me)) if rnd is not None else None
     joined = rr is not None and rr.participating
+    issued = rnd is not None and rnd.issued_at is not None
     orders = db.scalars(select(Order).join(Assignment, Assignment.order_id == Order.id)
                         .where(Assignment.rider_id == me, Order.round_id == round_id)
-                        .order_by(Order.order_code)).all() if rnd is not None else []
+                        .order_by(Order.order_code)).all() if issued else []
     if rnd is None or not (joined or orders):
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     area = settings.service_area
     depots = {d.kind: d for d in db.scalars(select(Depot)).all()}
 
-    plan = db.scalar(select(RoutePlan).where(RoutePlan.round_id == round_id, RoutePlan.is_current.is_(True)))
+    plan = db.scalar(select(RoutePlan).where(RoutePlan.round_id == round_id, RoutePlan.is_current.is_(True))) if issued else None
     eff = effective_route(db, plan, me) if plan is not None else None
     route = eff.plan_route if eff is not None else None
     # Only this rider's active stops in their effective route (4B: their current revision of the

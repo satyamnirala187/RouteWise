@@ -36,11 +36,12 @@ export async function edit(admin: Api, rid: string, code: string, body: Record<s
   return admin.ok("PATCH", `/api/admin/orders/${o.id}`, { version: o.version, ...body });
 }
 
-/** Optimize and wait; returns each rider's saved stop order (order codes). */
+/** Optimize, wait and issue the routes (M5: riders see nothing before that); returns each rider's saved stop order (order codes). */
 export async function plan(admin: Api, rid: string): Promise<Record<string, string[]>> {
   const run = await admin.ok<{ id: string }>("POST", `/api/admin/rounds/${rid}/optimize`);
   expect((await waitRun(admin, run.id)).state).toBe("succeeded");
-  const p = await admin.json<{ routes: Route[] }>(`/api/admin/rounds/${rid}/plan`);
+  const p = await admin.json<{ version: number; routes: Route[] }>(`/api/admin/rounds/${rid}/plan`);
+  await admin.ok("POST", `/api/admin/rounds/${rid}/issue`, { plan_version: p.version });
   return Object.fromEntries(p.routes.map((r) => [r.rider, r.stops.flatMap((s) => s.orders.map((o) => o.order_code))]));
 }
 

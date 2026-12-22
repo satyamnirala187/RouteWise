@@ -39,7 +39,7 @@ export default function RoundSetupPage({ onUnauthorized, embedded = false }: { o
 
   if (rounds === null) return error ? <p role="alert" className="text-red-800">{error}</p> : <p role="status" className="text-slate-500">Loading…</p>;
   if (rounds.length === 0) {
-    return <p className="rounded-xl bg-white p-6 text-slate-600 ring-1 ring-slate-200">No rounds yet. <Link className="font-medium text-brand-700 underline" to="/admin/import">Import an Excel file</Link> first.</p>;
+    return <p className="rounded-xl bg-white p-6 text-slate-600 ring-1 ring-slate-200">No rounds yet. <Link className="font-medium text-brand-700 underline" to="/admin/prepare">Import an Excel file</Link> first.</p>;
   }
 
   const inRound = new Set(riders?.map((r) => r.rider_id) ?? []);

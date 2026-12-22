@@ -226,6 +226,8 @@ def parse_workbook(data: bytes) -> ParseResult:
                 row.values[key] = value
             row.values.setdefault("instructions", None)
             for key in REQUIRED:
+                if key == "location":
+                    continue  # a missing location never blocks a row: the order is imported and needs a pin
                 if not row.values.get(key) and not any(i["field"] == key for i in row.issues):
                     row.add("error", key, f"{CANONICAL[key]} is missing.")
             result.rows.append(row)

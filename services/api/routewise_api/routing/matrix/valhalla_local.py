@@ -134,10 +134,13 @@ class ValhallaLocalProvider:
         )
 
     def snap_distances_m(self, points: list[Location], profile: str) -> dict[str, float | None]:
-        """Distance from each point to the road edge Valhalla would use (measurement only)."""
+        """Distance from each point to the road edge Valhalla would use; None if it finds none."""
         query = {"locations": [{"lat": p.lat, "lon": p.lng} for p in points], "costing": profile, "verbose": True}
-        with self._lock:
-            raw = self._actor.locate(json.dumps(query))
+        try:
+            with self._lock:
+                raw = self._actor.locate(json.dumps(query))
+        except Exception as exc:
+            raise ProviderUnavailable(f"Valhalla locate failed: {type(exc).__name__}") from exc
         result = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
         out: dict[str, float | None] = {}
         for p, loc in zip(points, result):

@@ -39,17 +39,15 @@ test("admin imports, previews, saves, fixes a pin and edits an order", async ({ 
   await signIn(page, "admin_e2e");
   await expect(page).toHaveURL(/\/admin\/prepare$/);
 
-  await page.getByRole("link", { name: "Import" }).click();
   await page.getByLabel("Excel file").setInputFiles(state.workbook);
-  await page.getByRole("button", { name: "Upload and preview" }).click();
-  const preview = page.getByTestId("preview");
-  await expect(preview).toContainText("Orders");
+  const preview = page.getByTestId("import-sheet");
+  await expect(preview).toContainText("3 rows found · 1 to fix pin");
   await expect(preview).toContainText("Excel stored Contact as a number");
   await expect(preview).toContainText("map view centre only");
   await shot(page, "02-import-preview");
-  await page.getByRole("button", { name: "Save 3 orders" }).click();
+  await page.getByRole("button", { name: "Import 3" }).click();
 
-  await expect(page).toHaveURL(/\/admin\/prepare$/);
+  await expect(page).toHaveURL(/\/admin\/prepare\?round=/);
   const summary = page.getByTestId("readiness");
   await expect(summary).toContainText("1 needs fixing");
   await expect(page.getByText("Test Customer E3")).toBeVisible();

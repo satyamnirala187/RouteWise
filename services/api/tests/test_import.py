@@ -82,8 +82,8 @@ def test_row_errors_have_row_numbers_and_block_commit(admin):
     by_row = {r["row"]: r for r in p["rows"]}
     assert issues(by_row[4], "error")[0]["field"] == "product"
     assert "digits" in issues(by_row[5], "error")[0]["message"]
-    assert issues(by_row[6], "error")[0]["message"] == "Location is missing."
-    assert p["summary"]["rows_with_errors"] == 3 and not p["summary"]["can_commit"]
+    assert issues(by_row[6])[0] == {"severity": "warning", "field": "location", "message": "Location needs a pin: no location given."}
+    assert p["summary"]["rows_with_errors"] == 2 and not p["summary"]["can_commit"]
     assert admin.send("POST", f"/api/admin/imports/{p['id']}/commit").status_code == 422
 
 

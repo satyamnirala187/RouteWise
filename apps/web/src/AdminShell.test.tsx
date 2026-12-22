@@ -41,7 +41,7 @@ describe("admin shell", () => {
     stubAdmin();
     open("/admin/live");
     const earlier = await screen.findByRole("navigation", { name: "Earlier screens" });
-    expect(within(earlier).getAllByRole("link").map((a) => a.textContent)).toEqual(["Round setup", "Plan", "Import", "Office & riders"]);
+    expect(within(earlier).getAllByRole("link").map((a) => a.textContent)).toEqual(["Round setup", "Plan", "Office & riders"]);
     expect(screen.getByRole("heading", { name: "Live round." })).toBeTruthy();
   });
 

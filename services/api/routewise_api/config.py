@@ -46,6 +46,7 @@ class PlanningLimits:
     solve_seconds: int = 30            # OR-Tools safety limit per strategy, as in the accepted spike (≤ 3 strategies)
     workers: int = 1                   # planning threads per API process
     queue_size: int = 4                # queued runs per API process beyond the running ones
+    max_snap_m: int = 200              # a pin further than this from its nearest road needs the admin's confirmation (M5)
     stale_after_s: int = 900           # a queued/running run older than this is reported as interrupted
 
 

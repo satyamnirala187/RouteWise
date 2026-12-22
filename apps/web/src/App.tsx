@@ -6,7 +6,6 @@ import Shell from "./components/Shell";
 import ConnectPage from "./pages/ConnectPage";
 import HistoryPage from "./pages/HistoryPage";
 import LivePage from "./pages/LivePage";
-import ImportPage from "./pages/ImportPage";
 import LoginPage from "./pages/LoginPage";
 import PreparePage from "./pages/PreparePage";
 import PlanPage from "./pages/PlanPage";
@@ -73,7 +72,6 @@ export default function App() {
         <Route path="round" element={<RoundSetupPage onUnauthorized={onSignedOut} />} />
         <Route path="plan" element={<PlanPage onUnauthorized={onSignedOut} />} />
         <Route path="settings" element={<SettingsPage onUnauthorized={onSignedOut} />} />
-        <Route path="import" element={<ImportPage onUnauthorized={onSignedOut} />} />
       </Route>
       <Route
         path="/rider"

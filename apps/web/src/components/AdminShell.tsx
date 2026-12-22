@@ -7,8 +7,8 @@ const pill = ({ isActive }: { isActive: boolean }) =>
 const quiet = "inline-flex min-h-11 items-center rounded-full px-3 text-sm font-bold text-rw-muted";
 
 /** The approved admin frame: cream sidebar on a desktop, logo plus Prepare / Live / History on a phone.
- * The "Earlier screens" row is TEMPORARY (M1): the old Round setup, Plan, Import and Office & riders pages stay reachable until
- * they become drawers inside Prepare (M4/M5). It is not navigation of the approved design. */
+ * The "Earlier screens" row is TEMPORARY (M1): the old Round setup, Plan and Office & riders pages stay reachable until
+ * M8. It is not navigation of the approved design. */
 export default function AdminShell({ onSignOut }: { onSignOut: () => void }) {
   const [params] = useSearchParams();   // round-scoped pages keep the selected round when you move between them
   const round = params.get("round");
@@ -32,7 +32,6 @@ export default function AdminShell({ onSignOut }: { onSignOut: () => void }) {
           <nav aria-label="Earlier screens" className="flex flex-wrap">
             <NavLink to={withRound("/admin/round")} className={quiet}>Round setup</NavLink>
             <NavLink to={withRound("/admin/plan")} className={quiet}>Plan</NavLink>
-            <NavLink to="/admin/import" className={quiet}>Import</NavLink>
             <NavLink to="/admin/settings" className={quiet}>Office &amp; riders</NavLink>
           </nav>
           <button type="button" onClick={onSignOut} className={`${quiet} ml-auto md:hidden`}>Log out</button>

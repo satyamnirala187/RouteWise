@@ -46,6 +46,7 @@ class RecordedDUProvider:
         self.fail = fail
         self.synthetic = synthetic
         self.calls: list[tuple[str, int]] = []
+        self.snaps: dict[tuple[float, float], float] = {}  # (lat, lng) -> metres; a test sets the far pins it needs
 
     def fixture_id(self, loc) -> str:
         meta, elements, by_coord = RECORDINGS["motor_scooter"]
@@ -60,6 +61,9 @@ class RecordedDUProvider:
         if (a, b, None) in self.missing or (a, b, profile) in self.missing:
             return MatrixElement(ElementStatus.NO_ROUTE)
         return RECORDINGS[profile][1][(a, b)]
+
+    def snap_distances_m(self, points, profile) -> dict[str, float]:
+        return {p.id: self.snaps.get((p.lat, p.lng), 0.0) for p in points}  # not measured: 0 = not under test
 
     def compute(self, origins, destinations, profile) -> RoadMatrix:
         if self.fail:
