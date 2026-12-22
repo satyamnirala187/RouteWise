@@ -49,7 +49,7 @@ export async function signIn(page: Page, username: string) {
   await page.goto("/login");
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password").fill(state.passwords[username]);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Log in" }).click();
   await expect(page).not.toHaveURL(/\/login$/);
 }
 

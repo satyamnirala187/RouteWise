@@ -15,13 +15,13 @@ const stub = (impl: (url: string, init?: RequestInit) => Promise<Response>) => {
 };
 const mount = () => render(<MemoryRouter initialEntries={["/rider"]}><App /></MemoryRouter>);
 const connectScreen = () => screen.findByRole("heading", { name: "Connect to load your deliveries" });
-const notSignedOutShown = () => expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
+const notSignedOutShown = () => expect(screen.queryByRole("button", { name: "Log in" })).toBeNull();
 
 describe("starting the app", () => {
   it("shows the sign-in page only when the server says 401", async () => {
     stub(() => json(401, { detail: "Not signed in" }));
     mount();
-    expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Log in" })).toBeTruthy();
     expect(screen.queryByTestId("connect-screen")).toBeNull();
   });
 
@@ -56,7 +56,7 @@ describe("starting the app", () => {
     mount();
     await connectScreen();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Log in" })).toBeTruthy();
     expect(screen.queryByTestId("connect-screen")).toBeNull();
     expect(calls).toEqual(["/api/auth/session", "/api/auth/session"]);
   });
@@ -67,6 +67,6 @@ describe("starting the app", () => {
     mount();
     await connectScreen();
     act(() => { window.dispatchEvent(new Event("online")); });
-    expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Log in" })).toBeTruthy();
   });
 });

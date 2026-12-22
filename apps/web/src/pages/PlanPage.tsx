@@ -218,7 +218,7 @@ export default function PlanPage({ onUnauthorized }: { onUnauthorized: () => voi
               <ul className="space-y-2 text-sm">
                 <Check ok={r.orders_ready} text={r.orders_ready ? `All ${r.orders} orders have a valid pin` : `${r.blockers.length} of ${r.orders} orders need a valid pin`}>
                   {r.blockers.length > 0 && <ul className="mt-1 list-disc pl-5">{r.blockers.map((b) => <li key={b.order_code}>{b.order_code}: {b.reason}</li>)}</ul>}
-                  {!r.orders_ready && <Link className="font-medium text-brand-700 underline" to={`/admin?round=${roundId}`}>Fix pins on Orders</Link>}
+                  {!r.orders_ready && <Link className="font-medium text-brand-700 underline" to={`/admin/prepare?round=${roundId}`}>Fix pins on Orders</Link>}
                 </Check>
                 <Check ok={r.pending_orders > 0 && !tooMany} text={`${r.pending_orders} Pending order(s) to plan (limit ${limits!.max_pending_orders} per run)`} />
                 <Check ok={r.configuration_blockers.length === 0 && !tooManyRiders}

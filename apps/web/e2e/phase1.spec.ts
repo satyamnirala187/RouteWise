@@ -22,7 +22,7 @@ async function signIn(page: Page, username: string) {
   await page.goto("/login");
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password").fill(state.passwords[username]);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Log in" }).click();
 }
 
 test("sign-in page rejects a wrong password with a generic message", async ({ page }) => {
@@ -30,14 +30,14 @@ test("sign-in page rejects a wrong password with a generic message", async ({ pa
   await expect(page).toHaveURL(/\/login$/);
   await page.getByLabel("Username").fill("admin_e2e");
   await page.getByLabel("Password").fill("definitely-wrong-password");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Log in" }).click();
   await expect(page.getByRole("alert")).toHaveText("Wrong username or password");
   await shot(page, "01-login-error");
 });
 
 test("admin imports, previews, saves, fixes a pin and edits an order", async ({ page }) => {
   await signIn(page, "admin_e2e");
-  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page).toHaveURL(/\/admin\/prepare$/);
 
   await page.getByRole("link", { name: "Import" }).click();
   await page.getByLabel("Excel file").setInputFiles(state.workbook);
@@ -49,7 +49,7 @@ test("admin imports, previews, saves, fixes a pin and edits an order", async ({ 
   await shot(page, "02-import-preview");
   await page.getByRole("button", { name: "Save 3 orders" }).click();
 
-  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page).toHaveURL(/\/admin\/prepare$/);
   const readiness = page.getByTestId("readiness");
   await expect(readiness).toContainText("1 of 3 orders need a valid pin");
   await expect(page.getByText("Test Customer E3")).toBeVisible();
@@ -99,8 +99,8 @@ test("rider sees only own deliveries; other riders' data and admin areas are ref
 
 test("sign out ends the session on the server", async ({ page }) => {
   await signIn(page, "admin_e2e");
-  await expect(page).toHaveURL(/\/admin$/);
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/admin\/prepare$/);
+  await page.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect((await page.request.get("/api/auth/session")).status()).toBe(401);
   await page.goto("/admin");

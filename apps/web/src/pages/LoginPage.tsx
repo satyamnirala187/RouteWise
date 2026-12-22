@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { ApiError, login, type SessionInfo } from "../api";
+import { blackPill, inputClass, Logo, StatusDot } from "../ui/primitives";
+
+const DASH = [["bg-rw-yellow", "left-[9%] top-[14%]"], ["bg-rw-teal", "right-[9%] top-[17%]"], ["bg-rw-pink", "bottom-[19%] left-[12%]"], ["bg-rw-blue", "bottom-[20%] right-[12%]"]];
 
 export default function LoginPage({ onSignedIn }: { onSignedIn: (s: SessionInfo) => void }) {
   const [username, setUsername] = useState("");
@@ -22,30 +25,24 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: (s: SessionInfo)
   }
 
   return (
-    <div className="flex min-h-dvh items-center justify-center p-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-        <div>
-          <h1 className="text-2xl font-semibold">RouteWise</h1>
-          <p className="text-sm text-slate-600">Sign in with the account your admin gave you.</p>
-        </div>
-        <label className="block text-sm font-medium">
+    <div className="rw relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-rw-canvas px-4 py-10 text-rw-ink">
+      {DASH.map(([colour, place]) => <span key={place} aria-hidden="true" className={`absolute hidden h-3 w-[60px] rounded-full md:block ${colour} ${place}`} />)}
+      <div className="text-center">
+        <Logo className="block text-[34px] leading-none md:text-[40px]" />
+        <p className="mt-1 text-[30px] font-extrabold leading-[1.1] tracking-[-0.035em] md:text-[38px]">Good deliveries start here.</p>
+      </div>
+      <form onSubmit={submit} className="mt-10 w-full max-w-[467px] rounded-[22px] border-2 border-rw-ink bg-rw-card p-6 shadow-[8px_8px_0_#f3ecd9] md:px-10 md:py-8">
+        <h1 className="text-[26px] font-extrabold tracking-[-0.03em]">Log in</h1>
+        <label className="mt-3 block text-[15px] font-bold text-rw-muted">
           Username
-          <input name="username" autoComplete="username" required value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            className="mt-1 block min-h-11 w-full rounded-md border border-slate-300 px-3 text-base focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30" />
+          <input name="username" autoComplete="username" required value={username} onChange={(e) => setUsername(e.target.value)} className={`${inputClass} mt-1 font-normal`} />
         </label>
-        <label className="block text-sm font-medium">
+        <label className="mt-3 block text-[15px] font-bold text-rw-muted">
           Password
-          <input name="password" type="password" autoComplete="current-password" required value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 block min-h-11 w-full rounded-md border border-slate-300 px-3 text-base focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30" />
+          <input name="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className={`${inputClass} mt-1 font-normal`} />
         </label>
-        {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
-        <button type="submit" disabled={busy}
-          className="min-h-11 w-full rounded-md bg-brand-600 px-4 font-semibold text-white hover:bg-brand-700 disabled:opacity-60">
-          {busy ? "Signing in…" : "Sign in"}
-        </button>
-        <p className="text-xs text-slate-500">There is no public sign-up. Accounts are created by an administrator.</p>
+        {error && <p role="alert" className="mt-3"><StatusDot tone="red">{error}</StatusDot></p>}
+        <button type="submit" disabled={busy} className={`${blackPill} mt-5 h-[53px] w-full text-lg disabled:opacity-60`}>{busy ? "Logging in…" : "Log in"}</button>
       </form>
     </div>
   );

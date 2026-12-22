@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 
 test("the Vite dev server serves the app without registering a service worker", async ({ page }) => {
   await page.goto("/login");
-  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
   const worker = await page.evaluate(async () => ({ registrations: (await navigator.serviceWorker.getRegistrations()).length, controlled: !!navigator.serviceWorker.controller }));
   expect(worker).toEqual({ registrations: 0, controlled: false });
 });
