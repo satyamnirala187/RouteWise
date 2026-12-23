@@ -279,7 +279,7 @@ def my_delivery_rounds(current: CurrentUser = Depends(require_rider), db: DBSess
         rr = setups.get(r.id)
         joined = rr is not None and rr.participating
         c = counts.get(r.id, {})
-        out.append({"round_id": str(r.id), "round_name": r.name, "participating": joined,
+        out.append({"round_id": str(r.id), "round_name": r.name, "created_at": r.created_at.isoformat(), "participating": joined,
                     "confirmation": confirmation_state(rr) if joined else None, "has_plan": r.id in planned,
                     "orders": {"pending": c.get("Pending", 0), "postponed": c.get("Postponed", 0),
                                "completed": c.get("Completed", 0)}})
@@ -369,7 +369,7 @@ def _delivery_view(db: DBSession, me: uuid.UUID, round_id: uuid.UUID, settings: 
         }
     endpoint = db.get(RiderEndpoint, (round_id, me)) if joined else None
     return {
-        "round_id": str(rnd.id), "round_name": rnd.name, "participating": joined,
+        "round_id": str(rnd.id), "round_name": rnd.name, "created_at": rnd.created_at.isoformat(), "participating": joined,
         "setup": None if not joined else {
             "start": _place(rr.start_kind, depots), "destination": _place(endpoint.kind if endpoint else None, depots),
             "vehicle": rr.vehicle, "confirmation": confirmation_state(rr)},

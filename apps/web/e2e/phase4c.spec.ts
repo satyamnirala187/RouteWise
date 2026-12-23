@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Api, ensureDepots, expectNoBrowserStorage, expectNoHorizontalOverflow, gotoRound, newPage, prepareRound, riderIds, signIn, P } from "./phase2-helpers";
-import { codesShown, newRound, ordersOf, plan, riderPage, shooter, type AdminOrder } from "./phase3-helpers";
+import { comeBack, codesShown, newRound, ordersOf, plan, riderPage, shooter, type AdminOrder } from "./phase3-helpers";
 
 const shot = shooter("E2E_4C_SHOTS_DIR", "4c", "phase4");
 // Public OpenStreetMap points (the same fixture the planner tests use); the e2e state names only a few of them.
@@ -78,8 +78,7 @@ test("the admin sees identical pins suggested, groups only after confirming, and
 
   // Confirm the first suggestion.
   await suggestions.nth(0).getByRole("button", { name: "Group as one stop" }).click();
-  await expect(panel.getByRole("status")).toContainText(`${code(c1)}, ${code(c2)} now share one stop`);
-  await expect(panel.getByRole("status")).toContainText("Statuses, customers and riders are unchanged");
+  await expect(panel.getByRole("status")).toContainText(`${code(c1)}, ${code(c2)} grouped.`);
   await expect(panel.getByTestId("stop-group")).toHaveCount(1);
   await expect(suggestions).toHaveCount(1);
   await expect(entry(page, code(c1)).getByTestId("group-badge")).toContainText(`One stop with ${code(c2)}`);
@@ -123,8 +122,7 @@ test("the admin sees identical pins suggested, groups only after confirming, and
 
   // Ungroup: a group left with one order is dissolved.
   await panel.getByRole("button", { name: `Ungroup ${code(c3)}` }).click();
-  await expect(panel.getByRole("status")).toContainText(`${code(c3)} was taken out of its stop group`);
-  await expect(panel.getByRole("status")).toContainText("the group was dissolved");
+  await expect(panel.getByRole("status")).toContainText(`${code(c3)} ungrouped.`);
   await expect(panel.getByTestId("stop-group")).toHaveCount(0);
   await expect(suggestions).toHaveCount(1);  // identical pins are suggested again, never grouped on their own
   expect((await admin.json<{ stop_group: unknown }[]>(`/api/admin/rounds/${rid}/orders`)).every((x) => x.stop_group === null)).toBe(true);
@@ -169,10 +167,10 @@ test("a planned shared stop reaches the rider API as one stop with separate cust
   expect(stop.orders.every((x) => x.location?.lat === PT.kirori_mal.lat)).toBe(true);
   // 4C wrote this check against the then-unchanged rider screen (separate cards). Since 4D the two customers share one
   // stop container (see phase4d.spec.ts); both are still listed in the saved sequence, which is all this check needs.
-  await rp.getByRole("button", { name: "Refresh" }).click();
+  await comeBack(rp);
   const shown = await codesShown(rp.getByTestId("sequence"));
   expect(shown).toEqual(expect.arrayContaining(codes));
-  await expect(rp.getByTestId("plan-version")).toContainText("Plan version 1");
+  await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-plan", "1");
   expect(external).toEqual([]);
   await expectNoHorizontalOverflow(rp);
   await shot(rp, "06-rider-existing-screen-with-a-shared-stop");
@@ -183,7 +181,7 @@ test("a planned shared stop reaches the rider API as one stop with separate cust
 // ---------------------------------------------------------------------------------------------------------------
 // Corrections after review (20 Oct 2026): honest save results, refresh after order edits, one location rule.
 
-const UNCERTAIN = "Could not confirm the change. Reload to check the current groups.";
+const UNCERTAIN = "Not confirmed";
 const FAR = { lat: 19.076, lng: 72.8777 };  // resolved, but outside the DU North Campus routing area
 
 /** A round whose customers 1 and 2 share one pin (Kirori Mal); returns the API session, round and orders by name. */
@@ -270,7 +268,7 @@ test("a delayed reload shows a loading state, and only a finished load confirms 
   await panel.getByRole("button", { name: "Reload the current groups" }).click();
   await expect.poll(() => reached).toBe(true);                       // the reload is in flight and held
   await expect(panel.getByTestId("groups-reloading")).toContainText("Reloading the current groups");
-  await expect(panel).not.toContainText("Reloaded:");                // nothing is confirmed yet …
+  await expect(panel).not.toContainText("Reloaded.");                // nothing is confirmed yet …
   await expect(panel).not.toContainText(UNCERTAIN);
   await expect(panel.getByRole("button", { name: "Reload the current groups" })).toHaveCount(0);
   await expect(panel.getByTestId("group-suggestion").getByRole("button", { name: "Group as one stop" })).toBeDisabled();
@@ -278,7 +276,7 @@ test("a delayed reload shows a loading state, and only a finished load confirms 
   await page.waitForTimeout(500);
   await expect(panel.getByTestId("groups-reloading")).toBeVisible();  // … however long it takes
   release();
-  await expect(panel.getByRole("status")).toContainText("Reloaded: these are the groups the server has now.");
+  await expect(panel.getByRole("status")).toContainText("Reloaded.");
   await expect(panel.getByTestId("groups-reloading")).toHaveCount(0);
   await expect(panel.getByTestId("stop-group")).toContainText(`${c1.order_code}, ${c2.order_code}`);
   expect(sent.posts).toBe(1);                                        // the change was never sent again
@@ -306,14 +304,14 @@ test("a failed reload keeps the uncertain warning and allows another read-only r
     await reload.click();
     await expect.poll(() => reads).toBe(i + 1);
     await expect(panel.getByRole("status")).toContainText(UNCERTAIN);    // the warning is back, not a success
-    await expect(panel).not.toContainText("Reloaded:");
+    await expect(panel).not.toContainText("Reloaded.");
     await expect(panel.getByTestId("groups-reloading")).toHaveCount(0);
     await expect(reload).toBeVisible();                                   // and the read can be tried again
     await expect(panel.getByTestId("stop-group")).toHaveCount(0);        // the panel does not claim to know the groups
   }
   await shot(page, "11-admin-reload-failed-retry-available");
   await reload.click();                                                   // third read succeeds
-  await expect(panel.getByRole("status")).toContainText("Reloaded: these are the groups the server has now.");
+  await expect(panel.getByRole("status")).toContainText("Reloaded.");
   await expect(panel.getByTestId("stop-group")).toContainText(`${c1.order_code}, ${c2.order_code}`);
   await expect(reload).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);                   // the failed reads' page error is gone too
@@ -347,7 +345,7 @@ test("a reload overtaken by a newer refresh of the same round is confirmed by wh
   await expect(panel.getByTestId("stop-group")).toContainText(`${c1.order_code}, ${c2.order_code}`);  // the newer data is on screen
   await expect(panel.getByTestId("groups-reloading")).toBeVisible();                                  // the older read has not returned
   release();
-  await expect(panel.getByRole("status")).toContainText("Reloaded: these are the groups the server has now.");
+  await expect(panel.getByRole("status")).toContainText("Reloaded.");
   await expect(panel.getByTestId("groups-reloading")).toHaveCount(0);
   await expect(panel.getByTestId("stop-group")).toHaveCount(1);
   await page.context().close();
@@ -376,7 +374,7 @@ test("a reload still loading when another round is selected never confirms or re
   await page.waitForTimeout(800);
   await expect(entry(page, b["P2 Customer 1"].order_code)).toBeVisible();
   await expect(entry(page, a["P2 Customer 1"].order_code)).toHaveCount(0);
-  await expect(page.getByText("Reloaded:")).toHaveCount(0);              // round A's confirmation is not shown on round B
+  await expect(page.getByText("Reloaded.")).toHaveCount(0);              // round A's confirmation is not shown on round B
   await expect(page.getByTestId("groups-reloading")).toHaveCount(0);
   await expect(page.getByTestId("stop-group")).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Round", exact: true })).toHaveValue(ridB);
@@ -460,7 +458,7 @@ test("a normal order edit followed by grouping uses fresh versions and succeeds"
   await expect(editor.getByRole("status")).toContainText("Saved.");
   await closeDrawer(page);
   await panel.getByTestId("group-suggestion").getByRole("button", { name: "Group as one stop" }).click();
-  await expect(panel.getByRole("status")).toContainText(`${c1.order_code}, ${c2.order_code} now share one stop`);
+  await expect(panel.getByRole("status")).toContainText(`${c1.order_code}, ${c2.order_code} grouped.`);
   await expect(panel.getByRole("alert")).toHaveCount(0);                      // no stale-version conflict
   const after = await byName(admin, rid);
   expect(after["P2 Customer 1"].version).toBe(c1.version + 2);               // the edit, then the grouping
@@ -512,7 +510,7 @@ for (const trigger of ["a saved order edit", "a group action"] as const) {
       await expect(editor.getByRole("status")).toContainText("Saved.");
     } else {
       await panel.getByTestId("group-suggestion").getByRole("button", { name: "Group as one stop" }).click();
-      await expect(panel.getByRole("status")).toContainText("now share one stop");
+      await expect(panel.getByRole("status")).toContainText("grouped.");
     }
     await expect.poll(() => reached).toBe(true);   // round A's reload is in flight and held
     await page.getByRole("combobox", { name: "Round", exact: true }).selectOption(ridB);

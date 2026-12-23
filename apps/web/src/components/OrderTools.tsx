@@ -112,7 +112,7 @@ export function BulkAssign({ roundId, orders, riders, names, onDone, onUnauthori
 /** Same-building stops (step 4C). Orders with EXACTLY the same pin are suggested; nothing is grouped until
  * the admin confirms. Nearby pins are never suggested, and identical pins may stay separate stops (different
  * entrances). Grouping changes no status, customer detail or owner. */
-const UNCERTAIN_CHANGE = "Could not confirm the change. Reload to check the current groups.";
+const UNCERTAIN_CHANGE = "Not confirmed";
 
 export function StopGroups({ roundId, overview, onDone, onUnauthorized }: {
   roundId: string; overview: StopGroupOverview; onDone: () => Promise<Refreshed>; onUnauthorized: () => void;
@@ -157,7 +157,7 @@ export function StopGroups({ roundId, overview, onDone, onUnauthorized }: {
     if (!alive.current) return;  // another round was selected meanwhile: nothing here applies any more
     setReloading(false);
     if (outcome !== "applied") return;
-    setNote(reload === "uncertain" ? { kind: "ok", text: "Reloaded: these are the groups the server has now." } : null);
+    setNote(reload === "uncertain" ? { kind: "ok", text: "Reloaded." } : null);
     setReload(null);
   }
 
@@ -172,13 +172,13 @@ export function StopGroups({ roundId, overview, onDone, onUnauthorized }: {
       const r = await api<{ group: { orders: string[] } }>(`/api/admin/rounds/${roundId}/stop-groups`, {
         method: "POST", json: { orders: [...all.values()].map((o) => ({ id: o.id, version: o.version })) },
       });
-      return `${r.group.orders.join(", ")} now share one stop. Statuses, customers and riders are unchanged; re-optimize to plan with it.`;
+      return `${r.group.orders.join(", ")} grouped.`;
     });
   }
 
   const ungroup = (o: StopGroupOrderRef) => run(async () => {
-    const r = await api<{ notice: string }>(`/api/admin/orders/${o.id}/stop-group`, { method: "DELETE", json: { version: o.version } });
-    return `${r.notice} Re-optimize to plan without it.`;
+    await api(`/api/admin/orders/${o.id}/stop-group`, { method: "DELETE", json: { version: o.version } });
+    return `${o.order_code} ungrouped.`;
   });
 
   const count = overview.suggestions.length + overview.groups.length;
@@ -187,7 +187,7 @@ export function StopGroups({ roundId, overview, onDone, onUnauthorized }: {
       <summary className="min-h-11 cursor-pointer content-center text-lg font-extrabold tracking-[-0.02em]">
         Same-building stops{count > 0 ? ` (${overview.groups.length} grouped, ${overview.suggestions.length} suggested)` : ""}
       </summary>
-      {count === 0 && <p className="text-rw-muted" data-testid="no-stop-groups">No orders share an identical pin.</p>}
+      {count === 0 && <p className="text-rw-muted" data-testid="no-stop-groups">None</p>}
 
       {overview.suggestions.length > 0 && (
         <ul className="mt-3 space-y-2" aria-label="Suggested stops">

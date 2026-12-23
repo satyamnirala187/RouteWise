@@ -129,8 +129,6 @@ test("an unreachable server at startup is not a sign-out; a real 401 is", async 
     await server.stop();
     await page.reload();
     await expect(connectScreen(page)).toBeVisible();
-    await expect(page.getByText(/You have not been signed out/)).toBeVisible();
-    await expect(page.getByText(/not saved on this device/)).toBeVisible();   // and no claim that deliveries are available offline
     await expect(page.getByRole("button", { name: "Log in" })).toHaveCount(0);
     expect((await ctx.cookies()).find((c) => c.name === "rw_session")?.value).toBe(before.value);   // the session was left alone
 
@@ -236,7 +234,7 @@ test("two builds: an older open tab keeps working while the update waits; obsole
   const { v1, v2, id1, id2, js1, js2 } = await twoBuilds(testInfo);
   await run(browser, async (server, ctx) => {
     const { tabA, tabB } = await updateWaiting(server, ctx, v2, { id1, id2, js1 });
-    await expect(tabA.getByTestId("shell-update")).toContainText("next time you open the app");
+    await expect(tabA.getByTestId("shell-update")).toContainText("New version ready");
     await expect(tabB.getByTestId("shell-update")).toBeVisible();
 
     // While the update waits, the older tab is fully functional: its own JavaScript runs, and it signs in through the API.
@@ -257,7 +255,7 @@ test("two builds: an older open tab keeps working while the update waits; obsole
     const navs: string[] = [];
     tabB.on("framenavigated", (f) => navs.push(f.url()));
     const before = await diag(tabB);
-    await tabB.getByRole("button", { name: "Reload to update" }).click();
+    await tabB.getByRole("button", { name: "Update" }).click();
     try { await expect.poll(() => loadedScripts(tabB), { timeout: 15_000 }).toContain(`/assets/${js2}`); } catch (e) {
       console.log("DIAG FAIL before", JSON.stringify(before), "after", JSON.stringify(await diag(tabB)), "navs", JSON.stringify(navs), "scripts", JSON.stringify(await loadedScripts(tabB)));
       throw e;
@@ -271,7 +269,7 @@ test("two builds: an older open tab keeps working while the update waits; obsole
     await expect(tabA.getByTestId("shell-update")).toBeVisible();
     await tabA.getByRole("button", { name: "Log out" }).click();   // an API call from the old page still works
     await expect(tabA.getByRole("button", { name: "Log in" })).toBeVisible();
-    await tabA.getByRole("button", { name: "Reload to update" }).click();
+    await tabA.getByRole("button", { name: "Update" }).click();
     await expect.poll(() => loadedScripts(tabA), { timeout: 15_000 }).toContain(`/assets/${js2}`);
 
     // And build 2 is what loads offline.
@@ -317,11 +315,11 @@ test("two builds: the update banner never covers the last action or the end of a
     // Synthetic deliveries (the page only reads them): three pending stops and one Postponed order.
     const item = (n: number, status: string) => ({ id: `d${n}`, order_code: `RW-${n}`, customer_name: `Customer ${n}`, product: `Parcel ${n}`, contact: `0000003 000${n}`,
       instructions: null, status, version: 1, location: { lat: 28.69 + n / 1000, lng: 77.21 }, location_issue: null });
-    const view = { round_id: "r1", round_name: "Synthetic round", participating: true,
+    const view = { round_id: "r1", round_name: "Synthetic round", created_at: "2026-12-23T16:46:00Z", participating: true,
       setup: { start: { kind: "office", label: "Office" }, destination: { kind: "last_stop", label: null }, vehicle: "scooter", confirmation: "confirmed" },
       plan: null, sequence: [1, 2, 3].map((n) => ({ seq: n, orders: [item(n, "Pending")], customers: 1, shared: false, location: { lat: 28.69, lng: 77.21 }, location_issue: null })),
       unsequenced: [], postponed: [item(4, "Postponed")], completed: [], reroute: null };
-    await tabB.route("**/api/rider/delivery-rounds", (r) => r.fulfill({ json: [{ round_id: "r1", round_name: "Synthetic round", participating: true, confirmation: "confirmed", has_plan: false, orders: { pending: 3, postponed: 1, completed: 0 } }] }));
+    await tabB.route("**/api/rider/delivery-rounds", (r) => r.fulfill({ json: [{ round_id: "r1", round_name: "Synthetic round", created_at: "2026-12-23T16:46:00Z", participating: true, confirmation: "confirmed", has_plan: false, orders: { pending: 3, postponed: 1, completed: 0 } }] }));
     await tabB.route("**/api/rider/rounds/r1/deliveries", (r) => r.fulfill({ json: view }));
 
     await tabB.getByLabel("Username").fill("rider_a_e2e");

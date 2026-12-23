@@ -24,18 +24,22 @@ test("the next stop fills the first screen, and the full route opens row by row"
   await expect(stop).toContainText("Second gate (synthetic)");   // the rider's note is not hidden in the folded list
   await expect(rp.locator("header")).toContainText("Online");
 
-  // Navigate, then Call and Completed, then Customer unavailable: all on the first screen, 56 px or taller, in the lower half on a phone.
+  // Navigate, then Call and Completed (56 px or taller), then Customer unavailable, a smaller button: all on the first screen, in the lower half on a phone.
   const height = rp.viewportSize()!.height;
   let above = 0;
   for (const id of ["next-navigate", "next-call", "next-completed", "next-unavailable"]) {
     const box = (await stop.getByTestId(id).boundingBox())!;
-    expect(box.height, id).toBeGreaterThanOrEqual(56);
+    expect(box.height, id).toBeGreaterThanOrEqual(id === "next-unavailable" ? 44 : 56);
+    if (id === "next-unavailable") expect(box.width).toBeLessThan(260);
     expect(box.y + box.height, id).toBeLessThanOrEqual(height);
     expect(box.y, id).toBeGreaterThanOrEqual(Math.max(above, height / 2));
     above = box.y;
   }
   await expect(stop.getByTestId("next-completed")).toHaveCSS("background-color", "rgb(23, 188, 146)");
   await expect(stop.getByTestId("next-completed")).toHaveCSS("color", "rgb(17, 17, 15)");
+  await expect(stop.getByTestId("next-unavailable")).toHaveCSS("border-top-color", "rgb(17, 17, 15)");
+  await expect(rp.locator("body")).not.toContainText(/Phone \d|Plan version|My setup|\.xlsx/);
+  await expect(rp.getByRole("button", { name: "Refresh" })).toHaveCount(0);
 
   // A double tap on Completed cannot deliver: the second tap lands on Cancel.
   await stop.getByTestId("next-completed").dblclick();

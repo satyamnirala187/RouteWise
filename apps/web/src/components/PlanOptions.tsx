@@ -4,12 +4,12 @@ import { FIX, isTerminal, km, pollRun, RUN_STATE_LABEL } from "../planning";
 import { blackPill, outlinePill, quietButton, StatusDot } from "../ui/primitives";
 import { useErrorHandler } from "../useRounds";
 import PlanView from "./PlanView";
-import { Message, Section, type Note } from "./ui";
+import { besidesDestination, Message, Section, type Note } from "./ui";
 
-const MODES: { mode: Mode; title: string; text: string }[] = [
-  { mode: "smart", title: "Smart", text: "Shortest total road distance within each rider's capacity." },
-  { mode: "equal", title: "Equal", text: "Near-equal order counts within capacity. The plan says so if it could not be met." },
-  { mode: "manual", title: "Manual", text: "Every Pending order needs an owner lock (Bulk assign). Only the order of stops is planned." },
+const MODES: { mode: Mode; title: string }[] = [
+  { mode: "smart", title: "Smart" },
+  { mode: "equal", title: "Equal" },
+  { mode: "manual", title: "Manual" },
 ];
 
 type Refusal = { code?: string; message: string; details: string[]; far?: FarPin[] } | null;
@@ -91,7 +91,7 @@ export default function PlanOptions({ roundId, onSetup, onUnauthorized }: { roun
     pollRun(activeRunId, { signal: ac.signal, onUpdate: (r) => setRun(r) }).then(async (res) => {
       // Not tied to this effect's signal: reaching a terminal state ends the effect itself.
       if (res.kind === "done") await loadPlans();
-      if (res.kind === "timeout") setNote({ kind: "warn", text: "Still planning after several minutes. Refresh later to see the result." });
+      if (res.kind === "timeout") setNote({ kind: "warn", text: "Still planning" });
     }).catch(handle);
     return () => ac.abort();
   }, [activeRunId, loadPlans, handle]);
@@ -134,6 +134,7 @@ export default function PlanOptions({ roundId, onSetup, onUnauthorized }: { roun
   const running = run !== null && !isTerminal(run.state);
   const r = readiness;
   const limits = r?.planning_limits;
+  const blockers = r?.configuration_blockers.filter(besidesDestination) ?? [];
   const tooMany = r && limits ? r.pending_orders > limits.max_pending_orders : false;
   const tooManyRiders = r && limits ? r.riders.participating > limits.max_riders : false;
   const reasons: string[] = [];
@@ -169,20 +170,16 @@ export default function PlanOptions({ roundId, onSetup, onUnauthorized }: { roun
                 <Check ok={r.pending_orders > 0 && !tooMany} text={`${r.pending_orders} Pending order(s) to plan (limit ${limits!.max_pending_orders} per run)`} />
                 <Check ok={r.configuration_blockers.length === 0 && !tooManyRiders}
                   text={`${r.riders.participating} participating rider(s), ${r.riders.confirmed} confirmed (limit ${limits!.max_riders} per run)`}>
-                  {r.configuration_blockers.length > 0 && (
+                  {blockers.length > 0 && (
                     <>
                       <ul className="mt-1 list-disc pl-5 text-rw-muted" data-testid="configuration-blockers">
-                        {r.configuration_blockers.map((b, i) => <li key={`${b.code}-${b.rider_id ?? i}`}>{b.reason}</li>)}
+                        {blockers.map((b, i) => <li key={`${b.code}-${b.rider_id ?? i}`}>{b.reason}</li>)}
                       </ul>
                       <button type="button" className={`${quietButton} -ml-3 underline`} onClick={onSetup}>Round setup</button>
                     </>
                   )}
                 </Check>
               </ul>
-              <p className="mt-3 text-sm text-rw-muted" data-testid="limits">
-                Limits per run: up to {limits!.max_pending_orders} Pending orders, {limits!.max_riders} riders and {limits!.max_locations} distinct road
-                points, with up to three attempts of {limits!.solve_seconds} s.
-              </p>
             </Section>
 
             <Section title="Distribution mode">
@@ -192,7 +189,7 @@ export default function PlanOptions({ roundId, onSetup, onUnauthorized }: { roun
                   {MODES.map((m) => (
                     <label key={m.mode} className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-[13px] border-2 p-3 ${shownMode === m.mode ? "border-rw-ink bg-rw-paper" : "border-rw-line"}`}>
                       <input type="radio" name="mode" value={m.mode} checked={shownMode === m.mode} onChange={() => setMode(m.mode)} className="mt-0.5 size-5 shrink-0 accent-rw-ink" />
-                      <span><span className="font-extrabold">{m.title}</span><span className="block text-sm text-rw-muted">{m.text}</span></span>
+                      <span className="font-extrabold">{m.title}</span>
                     </label>
                   ))}
                 </div>

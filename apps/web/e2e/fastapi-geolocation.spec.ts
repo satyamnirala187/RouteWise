@@ -35,7 +35,7 @@ test("served by FastAPI, the page may use location and the rider's current-posit
   await openChooser(rp);
   await expect(rp.getByTestId("reroute-support")).toHaveCount(0);   // not "blocked", not "insecure"
   await rp.getByTestId("reroute-current").click();
-  await expect(result(rp)).toContainText("Route recalculated from your current position (device location)");
+  await expect(result(rp)).toContainText("Route recalculated");
   expect(posts).toHaveLength(1);
   expect(posts[0].status).toBe(202);
   expect(JSON.parse(posts[0].body!).origin).toMatchObject({ kind: "current_position" });

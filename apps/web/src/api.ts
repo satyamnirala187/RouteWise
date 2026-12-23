@@ -323,7 +323,7 @@ export interface ImportPreview {
 
 /** Phase 3A delivery view (`/api/rider/delivery-rounds`, `/api/rider/rounds/{id}/deliveries`). */
 export interface DeliveryRoundSummary {
-  round_id: string; round_name: string; participating: boolean; confirmation: ConfirmationState | null;
+  round_id: string; round_name: string; created_at: string; participating: boolean; confirmation: ConfirmationState | null;
   has_plan: boolean; orders: { pending: number; postponed: number; completed: number };
 }
 export interface DeliveryItem {
@@ -335,7 +335,7 @@ export interface DeliveryItem {
 }
 export interface DeliveryPlace { kind: DestinationKind; label: string | null; }
 export interface DeliveryView {
-  round_id: string; round_name: string; participating: boolean;
+  round_id: string; round_name: string; created_at: string; participating: boolean;
   setup: { start: DeliveryPlace; destination: DeliveryPlace | null; vehicle: Vehicle; confirmation: ConfirmationState } | null;
   plan: {
     version: number; is_current: true; created_at: string; out_of_date: boolean; progress_since_plan: boolean;

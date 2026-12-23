@@ -6,7 +6,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import {
   Api, ensureDepots, expectNoBrowserStorage, expectNoHorizontalOverflow, gotoTool, hold, newPage, prepareRound, signIn,
 } from "./phase2-helpers";
-import { codesShown, edit, newRound, orderCard, ordersOf, plan, riderPage, roundPicker, shooter } from "./phase3-helpers";
+import { codesShown, comeBack, edit, newRound, orderCard, ordersOf, plan, riderPage, roundPicker, shooter } from "./phase3-helpers";
 
 test.afterEach(() => hold(false));
 
@@ -42,7 +42,7 @@ test("a rider postpones, returns to Pending and completes their own orders; sect
   const seq = rp.getByTestId("sequence");
   await expect(orderCard(rp, a).getByTestId("next-badge")).toHaveText("Next");
   await expect(sectionCount(rp, "sequence")).toHaveText(`(${codes.length})`);
-  await expect(roundPicker(rp).locator("option:checked")).toContainText(`${codes.length} to deliver`);
+  await expect(rp.getByTestId("full-route")).toContainText(`0 / ${codes.length} done`);
   await expectNoHorizontalOverflow(rp);
   await shot(rp, "01-actions");
 
@@ -53,7 +53,6 @@ test("a rider postpones, returns to Pending and completes their own orders; sect
   expect(await codesShown(seq)).toEqual(codes.slice(1));
   await expect(orderCard(rp, b).getByTestId("next-badge")).toHaveText("Next");
   await expect(sectionCount(rp, "sequence")).toHaveText(`(${codes.length - 1})`);
-  await expect(roundPicker(rp).locator("option:checked")).toContainText(`${codes.length - 1} to deliver`);
   await expect(orderCard(rp, a)).toHaveAttribute("data-status", "Postponed");
   await expect(orderCard(rp, a).getByTestId("call-link")).toHaveCount(1);  // still reachable while Postponed
 
@@ -79,9 +78,7 @@ test("a rider postpones, returns to Pending and completes their own orders; sect
   await expect(rp.getByTestId("postponed")).toHaveCount(0);
 
   // Ordinary progress keeps the saved route usable and says so; totals stay "planned".
-  await expect(rp.getByTestId("plan-out-of-date")).toHaveCount(0);
-  await expect(rp.getByTestId("progress-since-plan")).toContainText("The remaining stops keep their saved order");
-  await expect(rp.getByTestId("route-distance")).toContainText("This is the plan, not the distance left");
+  await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-stale", "false");
   expect([await serverStatus(admin, rid, a), await serverStatus(admin, rid, b)]).toEqual(["Pending", "Completed"]);
   expect(external).toEqual([]);
   await expectNoBrowserStorage(rp);
@@ -143,7 +140,7 @@ test("a conflicting change elsewhere is reloaded and explained; nothing is overw
   await expect(orderCard(rp, codes[0]).getByRole("button")).toHaveCount(0);
   expect(await serverStatus(admin, rid, codes[0])).toBe("Completed");
   // That admin edit is a genuine change: the saved route is reported out of date.
-  await expect(rp.getByTestId("plan-out-of-date")).toBeVisible();
+  await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-stale", "true");
   await shot(rp, "06-conflict");
   await rp.context().close();
   await admin.ctx.dispose();
@@ -196,8 +193,8 @@ test("an order returned from Postponed without a saved position needs planning",
   await action(rp, "Postpone", codes[0]).click();
   await expect(rp.getByText(`${codes[0]} saved as Postponed.`)).toBeVisible();
   await plan(admin, rid);  // version 2 holds it as Postponed: no stop position
-  await rp.getByRole("button", { name: "Refresh" }).click();
-  await expect(rp.getByTestId("plan-version")).toContainText("Plan version 2");
+  await comeBack(rp);
+  await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-plan", "2");
   await action(rp, "Return to Pending", codes[0]).click();
   await expect(rp.getByText(`${codes[0]} saved as Pending.`)).toBeVisible();
   const unsequenced = rp.getByTestId("unsequenced");

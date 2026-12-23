@@ -4,7 +4,7 @@
 // Customers are synthetic; plans use the recorded real-road matrices. Isolated e2e database only.
 import { expect, test, type Page } from "@playwright/test";
 import { Api, coords, expectNoHorizontalOverflow, P, PRIVATE_STRINGS, state } from "./phase2-helpers";
-import { shooter } from "./phase3-helpers";
+import { comeBack, shooter } from "./phase3-helpers";
 import { plannedRound } from "./phase4d-helpers";
 import { connectScreen, E2E_DIST, riderOn, run, savedRoute as stored, signInAt } from "./shell-server";
 
@@ -42,8 +42,8 @@ test("airplane mode: after one online visit, reload and reopen show the rider's 
     await expect(page.getByTestId("destination-card")).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
     await shot(page, "offline-full-route");
-    await page.getByRole("button", { name: "Refresh" }).click();   // still no server: the route stays
-    await expect(page.getByRole("button", { name: "Refresh" })).toBeEnabled();
+    await comeBack(page);   // still no server: the route stays
+    await page.waitForTimeout(300);
     await expect(status(page)).toBeVisible();
 
     await page.close();                                           // closed and opened again from the start address
@@ -53,7 +53,7 @@ test("airplane mode: after one online visit, reload and reopen show the rider's 
     await expect(status(page)).toBeVisible();
 
     await server.start(E2E_DIST);
-    await page.getByRole("button", { name: "Refresh" }).click();
+    await comeBack(page);
     await expect(page.locator("header").getByText("Online")).toBeVisible();
     await expect(page.getByTestId("next-completed")).toBeEnabled();
 

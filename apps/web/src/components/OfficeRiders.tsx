@@ -3,7 +3,7 @@ import { api, ApiError, DEPOT_KINDS, type Depot, type DepotKind, type Depots, ty
 import { blackPill, Card, cardTitle, inputClass, StatusDot } from "../ui/primitives";
 import { useErrorHandler } from "../useRounds";
 import RiderAccounts from "./RiderAccounts";
-import { COORD_HELP, mapsUrl, Message, parseCoords, type Note } from "./ui";
+import { mapsUrl, Message, parseCoords, type Note } from "./ui";
 
 const DEPOT_NAME: Record<DepotKind, string> = { office: "Office", warehouse: "Warehouse" };
 
@@ -66,7 +66,7 @@ function DepotCard({ kind, depot, onSaved, onReload, onUnauthorized }: {
       const n = saved.confirmations_invalidated ?? 0;
       onSaved(saved);
       setNote(n > 0
-        ? { kind: "warn", text: `Saved. ${n} rider confirmation(s) used the old location and must be confirmed again.` }
+        ? { kind: "warn", text: `Saved. ${n === 1 ? "1 rider" : `${n} riders`} must confirm again.` }
         : { kind: "ok", text: "Saved." });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) return onUnauthorized();
@@ -90,9 +90,8 @@ function DepotCard({ kind, depot, onSaved, onReload, onUnauthorized }: {
         </label>
         <label className="block text-base font-bold">Coordinates (latitude, longitude)
           <input className={`${inputClass} mt-1 font-normal`} value={coords} onChange={(e) => setCoords(e.target.value)} placeholder="28.6951, 77.2147"
-            inputMode="decimal" aria-describedby={`${id}-help`} required />
+            inputMode="decimal" required />
         </label>
-        <p id={`${id}-help`} className="text-sm text-rw-muted">{COORD_HELP} Moving it asks every rider who starts or ends here to confirm again.</p>
         <div className="flex flex-wrap items-center gap-3">
           <button disabled={busy} className={`${blackPill} disabled:opacity-40`}>{depot ? `Save ${DEPOT_NAME[kind]}` : `Set ${DEPOT_NAME[kind]}`}</button>
           {depot && (

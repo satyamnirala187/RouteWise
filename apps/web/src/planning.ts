@@ -68,7 +68,7 @@ export const FIX: Record<string, string> = {
   RUN_IN_PROGRESS: "A plan is already being computed for this round; wait for it to finish.",
   PLANNING_BUSY: "The planner is busy with other rounds. Try again in a moment.",
   NOTHING_TO_PLAN: "There are no Pending orders in this round.",
-  ROUND_TOO_LARGE: "Split the round into smaller imports or use fewer riders, within the limits shown above.",
+  ROUND_TOO_LARGE: "Split the round into smaller imports or use fewer riders.",
   INSUFFICIENT_CAPACITY: "Raise riders' capacity on Round setup, or add another participating rider.",
   HELD_ORDERS_EXCEED_CAPACITY: "Postponed and Completed orders count toward their rider's capacity; raise that capacity.",
   INVALID_LOCK: "Lock orders only to riders who participate in this round.",

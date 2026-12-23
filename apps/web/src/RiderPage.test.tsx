@@ -10,9 +10,9 @@ afterEach(async () => { cleanup(); vi.unstubAllGlobals(); await update(() => [])
 const json = (status: number, body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 const item = (status: string, version: number) => ({ id: "o1", order_code: "RW-1", customer_name: "Customer 1", product: "Parcel", contact: "0000003 0001",
   instructions: null, status, version, location: { lat: 28.69, lng: 77.21 }, location_issue: null });
-const view = (id: string, status: string, version: number) => ({ round_id: id, round_name: id, participating: false, setup: null, plan: null, sequence: [], reroute: null,
+const view = (id: string, status: string, version: number) => ({ round_id: id, round_name: id, created_at: "2026-12-23T16:46:00Z", participating: false, setup: null, plan: null, sequence: [], reroute: null,
   unsequenced: status === "Pending" ? [item(status, version)] : [], postponed: status === "Postponed" ? [item(status, version)] : [], completed: status === "Completed" ? [item(status, version)] : [] });
-const round = (id: string, pending: number) => ({ round_id: id, round_name: id, participating: false, confirmation: null, has_plan: false, orders: { pending, postponed: 0, completed: 1 } });
+const round = (id: string, pending: number) => ({ round_id: id, round_name: "Import 23 Dec.xlsx", created_at: "2026-12-23T16:46:00Z", participating: false, confirmation: null, has_plan: false, orders: { pending, postponed: 0, completed: 1 } });
 
 /** A server holding one order in round "a"; `answer` may replace the answer to a status change after it was applied, or "refuse" it. */
 function serve(start: string, rounds = [round("a", 0)], answer?: (body: { status: string }) => Promise<Response> | "refuse" | null, onSignOut = () => {}) {
@@ -29,7 +29,7 @@ function serve(start: string, rounds = [round("a", 0)], answer?: (body: { status
       if (changed) { status = body.status; version += 1; }
       return reply ?? json(200, { changed, version, order: item(status, version), view: view("a", status, version) });
     }
-    return url.includes("/b/") ? json(200, view("b", "Pending", 1)) : json(200, view("a", status, version));
+    return !url.includes("/a/") ? json(200, view(url.split("/")[4], "Pending", 1)) : json(200, view("a", status, version));
   });
   render(<MemoryRouter><RiderPage session={{ username: "r", rider_name: "Rider" } as SessionInfo} onSignOut={onSignOut} onUnauthorized={() => {}} /></MemoryRouter>);
   return sent;
@@ -94,13 +94,42 @@ describe("Rider page", () => {
     expect(signOut).toHaveBeenCalledTimes(1);
   });
 
-  it("Done opens another round with work left, or says there is none", async () => {
-    serve("Completed", [round("a", 0), round("b", 1)]);
-    fireEvent.click(await screen.findByText("Done"));
+  it("opens the latest unfinished round, and shows the round list only while two or more are unfinished", async () => {
+    serve("Pending", [round("done", 0), round("a", 1), round("older", 0)]);
+    await waitFor(() => expect(screen.getByTestId("delivery-view").getAttribute("data-round")).toBe("a"));
+    expect(screen.queryByRole("combobox", { name: "Round" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
+    cleanup();
+    serve("Pending", [round("a", 1), round("b", 2), round("done", 0)]);
+    await screen.findByTestId("delivery-view");
+    const list = screen.getByRole("combobox", { name: "Round" });
+    expect([...list.querySelectorAll("option")].map((o) => o.textContent)).toEqual([expect.stringMatching(/^Wed,? 23 Dec.*· 1 left$/), expect.stringMatching(/· 2 left$/)]);
+    expect(list.textContent).not.toMatch(/xlsx|Import/);
+    fireEvent.change(list, { target: { value: "b" } });
+    await waitFor(() => expect(screen.getByTestId("delivery-view").getAttribute("data-round")).toBe("b"));
+  });
+
+  it("stays on a finished round until Done, then opens the next unfinished one or says there is none", async () => {
+    const finish = async () => {
+      fireEvent.click(within(await screen.findByTestId("status-actions")).getByText("Completed"));
+      fireEvent.click(within(await screen.findByTestId("confirm-delivered")).getByText("Yes, delivered"));
+      fireEvent.click(await screen.findByText("Done"));
+    };
+    serve("Pending", [round("a", 1), round("b", 1)]);
+    await finish();
     await waitFor(() => expect(screen.getByTestId("delivery-view").getAttribute("data-round")).toBe("b"));
     cleanup();
-    serve("Completed");
-    fireEvent.click(await screen.findByText("Done"));
+    serve("Pending", [round("a", 1)]);
+    await finish();
     expect(await screen.findByText("No other deliveries")).toBeTruthy();
+  });
+
+  it("reads the server again by itself when the page comes back to the front", async () => {
+    const rounds = [round("a", 0)];
+    serve("Completed", rounds);
+    await screen.findByText("Route complete");
+    rounds.unshift(round("b", 1), round("c", 1));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(await screen.findByRole("combobox", { name: "Round" })).toBeTruthy();
   });
 });

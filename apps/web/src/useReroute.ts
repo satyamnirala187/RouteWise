@@ -3,7 +3,7 @@ import { api, ApiError, isDefiniteRefusal, type DeliveryView, type OriginKind } 
 import { pollRun } from "./planning";
 import {
   ctxFromView, describeRefusal, describeRun, expectedOf, judgeSaved, judgeState, originBody, PositionError, readCurrentPosition,
-  replacedText, type Ctx, type Fix, type RunSummary,
+  type Ctx, type Fix, type RunSummary,
 } from "./reroute";
 
 // Step 4D: the rider's own "Recalculate my route" as one small state machine.
@@ -22,7 +22,7 @@ import {
 // - a device position is a local value between the read and the request only (never state, storage or log).
 
 export type Phase = "idle" | "choosing" | "locating" | "submitting" | "running" | "checking" | "finishing";
-export type Result = { tone: "ok" | "warn" | "error"; title: string; text: string };
+export type Result = { tone: "ok" | "warn" | "error"; title: string };
 
 interface RerouteRun extends RunSummary { id: string }
 
@@ -39,7 +39,7 @@ export type Unresolved = { kind: Pending["kind"] };
 
 export const POLL = { intervalMs: 700, maxIntervalMs: 2000, budgetMs: 90_000, maxErrors: 3 };
 
-const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const REPLANNED = "Your admin made a new plan";
 const BUSY: Phase[] = ["locating", "submitting", "running", "checking", "finishing"];
 
 export function useReroute({ roundId, view, reload, onUnauthorized, online, statusBusy }: {
@@ -101,32 +101,16 @@ export function useReroute({ roundId, view, reload, onUnauthorized, online, stat
     let v: DeliveryView | null;
     try { v = await readView(id, my); } catch (e) {
       if (epoch.current !== my || unauthorized(e, my)) return;
-      return settle({ tone: "warn", title: "Recalculated, but not loaded yet",
-        text: "The server reports a finished recalculation, but your route could not be loaded here. Check again to see it." }, "idle", again);
+      return settle({ tone: "warn", title: "Recalculated, not loaded yet" }, "idle", again);
     }
     if (epoch.current !== my) return;
-    if (!v) return settle({ tone: "warn", title: "Recalculated, but not loaded yet",
-      text: "The server reports a finished recalculation, but your route could not be read just now. Check again to see it." }, "idle", again);
+    if (!v) return settle({ tone: "warn", title: "Recalculated, not loaded yet" }, "idle", again);
     const verdict = judgeSaved(ctx, run.revision, v);
-    if (verdict.kind === "replaced") {
-      const how = ctx.attribution === "requested" ? "finished" : "discovered";
-      return settle({ tone: "warn", ...replacedText(how, verdict.was, verdict.now) });
-    }
+    if (verdict.kind === "replaced") return settle({ tone: "warn", title: REPLANNED });
     if (verdict.kind === "not_shown") {
-      return settle({ tone: "warn", title: "Recalculated, but not loaded yet",
-        text: "The server reports a finished recalculation, but your screen does not show that route yet. Check again to see it." }, "idle", again);
+      return settle({ tone: "warn", title: "Recalculated, not loaded yet" }, "idle", again);
     }
-    if (verdict.kind === "newer") {
-      return settle({ tone: "warn", title: "A newer route is shown",
-        text: `The recalculation that finished is not the latest: your saved route is now revision ${verdict.revision}, recalculated from ${verdict.label} at ${clock(verdict.at)}. It is shown.` });
-    }
-    if (ctx.attribution === "requested") {
-      return settle({ tone: "ok", title: "Route recalculated",
-        text: `Route recalculated from ${verdict.label} at ${clock(verdict.at)}. Your new order is shown.` });
-    }
-    // A run found by reading the server: who started it is not established, so it is not claimed as this screen's request.
-    settle({ tone: "ok", title: "Your route was recalculated",
-      text: `A recalculation of your route finished. Your saved route is now revision ${verdict.revision}, recalculated from ${verdict.label} at ${clock(verdict.at)}.` });
+    settle(verdict.kind === "newer" ? { tone: "warn", title: "A newer route is shown" } : { tone: "ok", title: "Route recalculated" });
   }, [readView, settle]);
 
   /** Follow one of the rider's own runs until it ends (bounded; stops on navigation, round change or sign-out). */
@@ -144,22 +128,18 @@ export function useReroute({ roundId, view, reload, onUnauthorized, online, stat
       });
       if (epoch.current !== my || r.kind === "aborted") return;
       if (r.kind === "timeout") {
-        return settle({ tone: "warn", title: "Still recalculating",
-          text: "This is taking longer than expected. It may still finish; nothing else will be sent, and nothing new can be started until it is known. Your previous route is still shown." },
+        return settle({ tone: "warn", title: "Still recalculating" },
           "idle", { kind: "run", ctx, runId });
       }
       const outcome = describeRun(r.run);
       if (outcome.kind === "succeeded") return void (await confirmSaved(id, my, r.run, ctx));
-      let reloaded = false;
-      if (outcome.reload) { try { await readView(id, my); reloaded = true; } catch { /* the message below still stands */ } }
+      if (outcome.reload) { try { await readView(id, my); } catch { /* the message below still stands */ } }
       if (epoch.current !== my) return;
-      settle({ tone: outcome.kind === "failed" ? "error" : "warn", title: outcome.title,
-        text: outcome.text + (outcome.reload && !reloaded ? " Refresh to check your current route." : "") });
+      settle({ tone: outcome.kind === "failed" ? "error" : "warn", title: outcome.title });
     } catch (e) {
       if (epoch.current !== my || unauthorized(e, my)) return;
       if (e instanceof ApiError && e.status === 404) return void (await checkStateRef.current?.(my, ctx));   // that run is gone: read the state itself
-      settle({ tone: "warn", title: "Lost contact while checking",
-        text: "Could not reach the server to see how the recalculation ended. It may still finish. Nothing else will be sent, and nothing new can be started until it is known; check again when you are connected. Your previous route is still shown." },
+      settle({ tone: "warn", title: "Not confirmed yet" },
         "idle", { kind: "run", ctx, runId });
     }
   }, [roundId, confirmSaved, readView, settle]);
@@ -173,32 +153,23 @@ export function useReroute({ roundId, view, reload, onUnauthorized, online, stat
     let v: DeliveryView | null;
     try { v = await readView(id, my); } catch (e) {
       if (epoch.current !== my || unauthorized(e, my)) return;
-      return settle({ tone: "warn", title: "Could not confirm",
-        text: "Could not reach the server to see whether the recalculation started. It may or may not have. Nothing else will be sent, and nothing new can be started until your route can be read; check again when you are connected." },
+      return settle({ tone: "warn", title: "Not confirmed yet" },
         "idle", again);
     }
     if (epoch.current !== my) return;
     if (!v) {
-      return settle({ tone: "warn", title: "Could not confirm",
-        text: "Your route could not be read just now, so it is not known whether the recalculation started. Check again in a moment." }, "idle", again);
+      return settle({ tone: "warn", title: "Not confirmed yet" }, "idle", again);
     }
     const running = v.reroute?.in_progress_run_id;
     // A run found while the request's own answer is missing: it may be that request's or another screen's, so it is followed as discovered.
-    if (running) return void (await follow(running, my, { ...ctx, attribution: "discovered" }));
+    if (running) return void (await follow(running, my, ctx));
     const verdict = judgeState(ctx, v);
-    if (verdict.kind === "replaced") {
-      return settle({ tone: "warn", ...replacedText(ctx.attribution === "requested" ? "unanswered" : "discovered", verdict.was, verdict.now) });
-    }
-    if (verdict.kind === "changed") {
-      return settle({ tone: "ok", title: "Your route was recalculated",
-        text: `Your saved route is now revision ${verdict.revision}, recalculated from ${verdict.label} at ${clock(verdict.at)}. It was made after your request, but because the answer was lost it cannot be matched to it exactly.` });
-    }
+    if (verdict.kind === "replaced") return settle({ tone: "warn", title: REPLANNED });
+    if (verdict.kind === "changed") return settle({ tone: "ok", title: "Route recalculated" });
     if (verdict.kind === "unknown") {
-      return settle({ tone: "warn", title: "Could not confirm",
-        text: "Your route could not be compared with what you were looking at, so it is not known whether the recalculation started. Check again in a moment." }, "idle", again);
+      return settle({ tone: "warn", title: "Not confirmed yet" }, "idle", again);
     }
-    settle({ tone: "warn", title: "Nothing was recalculated",
-      text: "No recalculation is running and your saved route is unchanged. Choose a starting point to try again." });
+    settle({ tone: "warn", title: "Not recalculated" });
   }, [roundId, readView, follow, settle]);
   checkStateRef.current = checkState;
 
@@ -209,7 +180,7 @@ export function useReroute({ roundId, view, reload, onUnauthorized, online, stat
     if (lock.current || pending.current || !roundId || !v?.reroute || !exp) return;
     lock.current = true;
     const my = epoch.current;
-    const ctx: Ctx = { planVersion: exp.plan, revision: exp.revision, attribution: "requested" };
+    const ctx: Ctx = { planVersion: exp.plan, revision: exp.revision };
     setResult(null); setProblem(null);
     let fix: Fix | null = null;
     if (kind === "current_position") {
@@ -241,11 +212,10 @@ export function useReroute({ roundId, view, reload, onUnauthorized, online, stat
         // The API itself said no, before starting anything: the route is untouched.
         const refusal = describeRefusal(e);
         // An existing run of the rider's own: its plan and who started it are not established, so it is followed as discovered.
-        if (refusal.followRun) return void (await follow(refusal.followRun, my, ctxFromView(viewRef.current, "discovered")));
-        let reloaded = !refusal.reload;
-        if (refusal.reload) { try { await readView(roundId, my); reloaded = true; } catch { /* keep the refusal text */ } }
+        if (refusal.followRun) return void (await follow(refusal.followRun, my, ctxFromView(viewRef.current)));
+        if (refusal.reload) { try { await readView(roundId, my); } catch { /* keep the refusal text */ } }
         if (epoch.current !== my) return;
-        return settle({ tone: refusal.tone, title: "Not started", text: refusal.text + (reloaded ? "" : " Refresh to check your current route.") },
+        return settle({ tone: refusal.tone, title: refusal.text },
           refusal.retry ? "choosing" : "idle");
       }
       // No usable answer: the request may have reached the server. Read before offering another.
@@ -269,8 +239,6 @@ export function useReroute({ roundId, view, reload, onUnauthorized, online, stat
   const cancelLocating = useCallback(() => { ac.current?.abort(); }, []);
   const open = useCallback(() => { if (!lock.current && !pending.current) { setResult(null); setProblem(null); setPhase("choosing"); } }, []);
   const close = useCallback(() => { if (!lock.current) { setProblem(null); setPhase("idle"); } }, []);
-  /** The rider dismisses the MESSAGE. What is unresolved stays unresolved (see `Pending`). */
-  const dismiss = useCallback(() => { if (!lock.current) setResult(null); }, []);
   /** A confirmed status change retires an old message about the route as it was, but never one that is still unresolved. */
   const retire = useCallback(() => { if (!lock.current && !pending.current) setResult(null); }, []);
 
@@ -289,12 +257,12 @@ export function useReroute({ roundId, view, reload, onUnauthorized, online, stat
   useEffect(() => {
     if (!runningId || lock.current || followed.current.has(runningId)) return;
     lock.current = true;
-    void follow(runningId, epoch.current, ctxFromView(viewRef.current, "discovered"));
+    void follow(runningId, epoch.current, ctxFromView(viewRef.current));
   }, [runningId, follow]);
 
   const busy = BUSY.includes(phase);
   const canStart = !busy && online && !statusBusy;
-  return { phase, busy, canStart, result, problem, unresolved, start, open, close, dismiss, retire, cancelLocating, checkAgain };
+  return { phase, busy, canStart, result, problem, unresolved, start, open, close, retire, cancelLocating, checkAgain };
 }
 
 export type Reroute = ReturnType<typeof useReroute>;

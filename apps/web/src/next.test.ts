@@ -16,7 +16,7 @@ const plan = (out_of_date = false): DeliveryView["plan"] => ({
   superseded_versions: 0, real_road: true, recorded: true, route: null, rider_route: null,
 });
 const view = (parts: Partial<DeliveryView>): DeliveryView => ({
-  round_id: "r", round_name: "Round", participating: true, setup: null, plan: plan(),
+  round_id: "r", round_name: "Round", created_at: "", participating: true, setup: null, plan: plan(),
   sequence: [], unsequenced: [], postponed: [], completed: [], reroute: null, ...parts,
 });
 

@@ -3,7 +3,7 @@
 // STOPS. Customers are synthetic; plans use the recorded real-road matrices. Isolated e2e database only.
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoHorizontalOverflow, state } from "./phase2-helpers";
-import { edit, ordersOf, shooter } from "./phase3-helpers";
+import { comeBack, edit, ordersOf, shooter } from "./phase3-helpers";
 import { plannedRound } from "./phase4d-helpers";
 import { E2E_DIST, queued, riderOn, run, savedRoute, signInAt } from "./shell-server";
 
@@ -116,7 +116,7 @@ test("a conflict: the server's change stays, the rider sees Not saved, also afte
     await edit(admin, rid, b, { status: "Completed" });
 
     await server.start(E2E_DIST);
-    await page.getByRole("button", { name: "Refresh" }).click();
+    await comeBack(page);
     await expect(notSaved(page, a)).toContainText("Not saved: Completed");
     await expect(notSaved(page, a)).toContainText("· now Pending");
     await expect(notSaved(page, b)).toContainText("Not saved: Postponed");

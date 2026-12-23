@@ -7,6 +7,6 @@
 .rw :focus-visible { outline: 3px solid var(--color-rw-tealdark); outline-offset: 3px; }
 /* The rider's first screen ends above the update banner while one is shown.
    shortcut: the banner's height at 390 px; measure it if its text or layout changes. */
-:root:has([data-testid="shell-update"]) { --rw-banner: 84px; }
+:root:has([data-testid="shell-update"]) { --rw-banner: 68px; }
 .rw dialog::backdrop { background: transparent; }
 @media (prefers-reduced-motion: reduce) { .rw * { transition: none !important; animation: none !important; } }

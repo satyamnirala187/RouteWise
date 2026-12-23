@@ -239,21 +239,15 @@ def check_position(req: OriginRequest, settings: Settings) -> None:
     limits = settings.reroute
     values = (req.lat, req.lng, req.accuracy_m, req.age_s)
     if any(v is None or not math.isfinite(v) for v in values):
-        raise PlanningRefused(422, "POSITION_UNUSABLE", "The device position is incomplete. Try again or choose "
-                              "another starting point.")
+        raise PlanningRefused(422, "POSITION_UNUSABLE", "No usable GPS position")
     if not (-90 <= req.lat <= 90 and -180 <= req.lng <= 180) or req.accuracy_m < 0 or req.age_s < 0:
-        raise PlanningRefused(422, "POSITION_UNUSABLE", "The device position is not valid. Try again or choose "
-                              "another starting point.")
+        raise PlanningRefused(422, "POSITION_UNUSABLE", "No usable GPS position")
     if req.accuracy_m > limits.gps_max_accuracy_m:
-        raise PlanningRefused(422, "POSITION_UNUSABLE", f"The device position is accurate only to about "
-                              f"{round(req.accuracy_m)} m (the limit is {round(limits.gps_max_accuracy_m)} m). "
-                              "Try again outdoors or choose another starting point.")
+        raise PlanningRefused(422, "POSITION_UNUSABLE", f"GPS only accurate to {round(req.accuracy_m)} m")
     if req.age_s > limits.gps_max_age_s:
-        raise PlanningRefused(422, "POSITION_UNUSABLE", f"The device position is {round(req.age_s)} s old (the limit "
-                              f"is {round(limits.gps_max_age_s)} s). Get a fresh position or choose another starting point.")
+        raise PlanningRefused(422, "POSITION_UNUSABLE", "GPS position too old")
     if not settings.service_area.contains(req.lat, req.lng):
-        raise PlanningRefused(422, "POSITION_UNUSABLE", "Your position is outside the DU North Campus service area "
-                              "that local routing covers. Choose another starting point.")
+        raise PlanningRefused(422, "POSITION_UNUSABLE", "You are outside the delivery area")
 
 
 def resolve_origin(snap: RiderSnapshot, req: OriginRequest, settings: Settings) -> Origin:

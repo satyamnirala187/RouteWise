@@ -21,8 +21,8 @@ test("live: a mixed-fleet round planned in the browser on real local Valhalla ro
   const rp = await newPage(browser);
   await signIn(rp, "p2_chitra");
   const card = rp.locator(`[data-testid=destination-card][data-round="${rid}"]`);
-  await card.getByRole("button", { name: "Confirm this setup" }).click();
-  await expect(card.getByTestId("confirmation")).toHaveText("Confirmed");
+  await card.getByRole("button", { name: "Confirm destination" }).click();
+  await expect(card.getByTestId("confirmation")).toContainText("Destination confirmed");
   await rp.context().close();
 
   await gotoTool(page, "Plan options", rid);

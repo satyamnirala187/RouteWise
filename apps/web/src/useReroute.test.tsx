@@ -16,7 +16,7 @@ const posts = () => calls.filter((c) => c.method === "POST");
 
 /** The rider's delivery view: `revision` on plan `planVersion` (revision numbers restart with every admin plan). */
 const view = (over: Partial<NonNullable<DeliveryView["reroute"]>> = {}, revision: number | null = null, planVersion = 1): DeliveryView => ({
-  round_id: "r1", round_name: "Round", participating: true, setup: null,
+  round_id: "r1", round_name: "Round", created_at: "", participating: true, setup: null,
   plan: {
     version: planVersion, is_current: true, created_at: "2026-10-20T08:00:00Z", out_of_date: false, progress_since_plan: false, superseded_versions: 0,
     real_road: true, recorded: true, route: null,
@@ -59,7 +59,6 @@ describe("starting a recalculation", () => {
     expect(posts()).toHaveLength(1);
     expect(JSON.parse(posts()[0].body!)).toEqual({ origin: { kind: "configured_start" }, expected_plan_version: 1, expected_revision: 0 });
     expect(reload).toHaveBeenCalled();                     // the view was read after the run ended
-    expect(result.current.result?.text).toMatch(/^Route recalculated from your configured start, not your current position at /);
     expect(result.current.phase).toBe("idle");
   });
 
@@ -69,21 +68,19 @@ describe("starting a recalculation", () => {
     await act(async () => { await result.current.start("configured_start"); });
     expect(result.current.result).toMatchObject({ tone: "warn" });
     expect(result.current.unresolved).toEqual({ kind: "confirm" });
-    expect(result.current.result?.text).toContain("does not show that route yet");
   });
 
   it("reports failed, stale and interrupted runs separately and keeps the previous route", async () => {
     for (const [state, code, tone, title] of [
-      ["failed", "ROUTING_ENGINE_UNAVAILABLE", "error", "Could not recalculate your route"],
-      ["stale", "INPUTS_CHANGED", "warn", "Not saved: something changed meanwhile"],
-      ["interrupted", "INTERRUPTED", "warn", "Recalculation interrupted"],
+      ["failed", "ROUTING_ENGINE_UNAVAILABLE", "error", "Not recalculated. Try again"],
+      ["stale", "INPUTS_CHANGED", "warn", "Something changed. Try again"],
+      ["interrupted", "INTERRUPTED", "warn", "Not recalculated. Try again"],
     ] as const) {
       handler = (_u, init) => init.method === "POST" ? json(202, { id: "run-1", state: "queued" })
         : run(state, { error: { code, message: "server text", details: [] } });
       const { result } = setup();
       await act(async () => { await result.current.start("configured_start"); });
       expect(result.current.result).toMatchObject({ tone, title });
-      expect(result.current.result?.text).toContain("Your previous route is still shown.");
     }
   });
 });
@@ -94,7 +91,7 @@ describe("an unanswered request is an unknown outcome", () => {
     const { result, reload } = setup({ reload: async () => view({}, null) });
     await act(async () => { await result.current.start("configured_start"); });
     expect(reload).toHaveBeenCalled();
-    expect(result.current.result).toMatchObject({ title: "Nothing was recalculated" });
+    expect(result.current.result).toMatchObject({ title: "Not recalculated" });
     expect(posts()).toHaveLength(1);
   });
 
@@ -116,14 +113,14 @@ describe("an unanswered request is an unknown outcome", () => {
     handler = () => { throw new TypeError("network"); };
     const { result, reload } = setup({ reload: async () => { throw new TypeError("still offline"); } });
     await act(async () => { await result.current.start("configured_start"); });
-    expect(result.current.result).toMatchObject({ title: "Could not confirm" });
+    expect(result.current.result).toMatchObject({ title: "Not confirmed yet" });
     expect(result.current.unresolved).toEqual({ kind: "unknown" });
     await act(async () => { await result.current.checkAgain(); });             // still unreadable: the same read-only offer
-    expect(result.current.result).toMatchObject({ title: "Could not confirm" });
+    expect(result.current.result).toMatchObject({ title: "Not confirmed yet" });
     expect(result.current.unresolved).toEqual({ kind: "unknown" });
     reload.mockImplementation(async () => view({}, null));
     await act(async () => { await result.current.checkAgain(); });             // readable now: the server state decides
-    expect(result.current.result).toMatchObject({ title: "Nothing was recalculated" });
+    expect(result.current.result).toMatchObject({ title: "Not recalculated" });
     expect(result.current.unresolved).toBeNull();                               // the server state is established again
     expect(posts()).toHaveLength(1);   // none of the checks sent a recalculation
   });
@@ -142,7 +139,7 @@ describe("refusals", () => {
     handler = () => refusal(503, "PLANNING_BUSY");
     const busy = setup();
     await act(async () => { await busy.result.current.start("configured_start"); });
-    expect(busy.result.current.result?.text).toContain("planner is busy");
+    expect(busy.result.current.result?.title).toBe("Busy. Try again");
     expect(busy.result.current.phase).toBe("choosing");
     expect(busy.reload).not.toHaveBeenCalled();
 
@@ -150,7 +147,7 @@ describe("refusals", () => {
     const changed = setup();
     await act(async () => { await changed.result.current.start("configured_start"); });
     expect(changed.reload).toHaveBeenCalled();
-    expect(changed.result.current.result?.text).toContain("Your route is unchanged");
+    expect(changed.result.current.result?.title).toBe("Your route changed. Try again");
   });
 
   it("ends the session on a 401", async () => {
@@ -185,7 +182,7 @@ describe("the device position", () => {
     const { result } = setup();
     await act(async () => { await result.current.start("current_position"); });
     expect(result.current.phase).toBe("choosing");
-    expect(result.current.problem).toContain("did not allow location");
+    expect(result.current.problem).toBe("Location is not allowed");
     expect(posts()).toHaveLength(0);
   });
 
@@ -255,11 +252,7 @@ describe("identity: plan version and revision are judged together", () => {
     const { result, reload } = setup({ reload: async () => view({}, 1, 2) });
     await act(async () => { await result.current.start("configured_start"); });
     expect(reload).toHaveBeenCalled();
-    expect(result.current.result).toMatchObject({ tone: "warn", title: "Your admin replanned the round" });
-    expect(result.current.result?.text).toContain("plan version 1");
-    expect(result.current.result?.text).toContain("version 2");
-    expect(result.current.result?.text).toContain("Your requested route is not shown");
-    expect(result.current.result?.text).not.toMatch(/Route recalculated|Your new order/);
+    expect(result.current.result).toMatchObject({ tone: "warn", title: "Your admin made a new plan" });
     expect(result.current.unresolved).toBeNull();                                // the state is established: the new plan's route
     expect(result.current.phase).toBe("idle");
   });
@@ -268,7 +261,7 @@ describe("identity: plan version and revision are judged together", () => {
     handler = sendAndFinish(1);
     const { result } = setup({ reload: async () => view({}, null, 2) });
     await act(async () => { await result.current.start("configured_start"); });
-    expect(result.current.result?.title).toBe("Your admin replanned the round");
+    expect(result.current.result?.title).toBe("Your admin made a new plan");
   });
 
   it("after a lost answer and a different admin plan, never says the route is unchanged (reused revision numbers included)", async () => {
@@ -276,9 +269,7 @@ describe("identity: plan version and revision are judged together", () => {
     for (const revisionNow of [null, 1]) {            // plan 2 shows no revision, or the very number the rider was looking at
       const { result } = setup({ view: view({}, 1, 1), reload: async () => view({}, revisionNow, 2) });
       await act(async () => { await result.current.start("configured_start"); });
-      expect(result.current.result?.title).toBe("Your admin replanned the round");
-      expect(result.current.result?.text).toContain("Whether your request reached the server cannot be told");
-      expect(result.current.result?.text).not.toMatch(/unchanged|Nothing was recalculated/);
+      expect(result.current.result?.title).toBe("Your admin made a new plan");
       expect(result.current.unresolved).toBeNull();
     }
   });
@@ -291,7 +282,7 @@ describe("identity: plan version and revision are judged together", () => {
     await act(async () => { await result.current.start("configured_start"); });
     expect(result.current.unresolved).toEqual({ kind: "confirm" });
     await act(async () => { await result.current.checkAgain(); });
-    expect(result.current.result?.title).toBe("Your admin replanned the round");
+    expect(result.current.result?.title).toBe("Your admin made a new plan");
     expect(result.current.unresolved).toBeNull();
   });
 
@@ -304,8 +295,8 @@ describe("identity: plan version and revision are judged together", () => {
     rerender({ roundId: "r1", view: view({}, 1, 1) });                         // a confirmed status change delivered a view that already shows revision 1
     readable = true;
     await act(async () => { await result.current.checkAgain(); });
-    expect(result.current.result?.title).toBe("Your route was recalculated");  // judged against revision 0 (what the request was made on), not 1
-    expect(result.current.result?.title).not.toBe("Nothing was recalculated");
+    expect(result.current.result?.title).toBe("Route recalculated");  // judged against revision 0 (what the request was made on), not 1
+    expect(result.current.result?.title).not.toBe("Not recalculated");
   });
 
   it("does the same for an unanswered request that is checked again after the plan changed", async () => {
@@ -315,7 +306,7 @@ describe("identity: plan version and revision are judged together", () => {
     await act(async () => { await result.current.start("configured_start"); });
     expect(result.current.unresolved).toEqual({ kind: "unknown" });
     await act(async () => { await result.current.checkAgain(); });
-    expect(result.current.result?.title).toBe("Your admin replanned the round");
+    expect(result.current.result?.title).toBe("Your admin made a new plan");
     expect(posts()).toHaveLength(1);
   });
 
@@ -324,24 +315,20 @@ describe("identity: plan version and revision are judged together", () => {
     const { result } = setup({ reload: async () => view({}, 2, 1) });
     await act(async () => { await result.current.start("configured_start"); });
     expect(result.current.result).toMatchObject({ tone: "warn", title: "A newer route is shown" });
-    expect(result.current.result?.text).not.toMatch(/^Route recalculated/);
   });
 
-  it("describes a changed route after a lost answer as made after the request, not as exactly the request's", async () => {
+  it("says the route was recalculated when a lost answer turns out to have worked", async () => {
     handler = () => { throw new TypeError("network"); };
     const { result } = setup({ view: view({}, null, 1), reload: async () => view({}, 1, 1) });
     await act(async () => { await result.current.start("configured_start"); });
-    expect(result.current.result).toMatchObject({ tone: "ok", title: "Your route was recalculated" });
-    expect(result.current.result?.text).toContain("cannot be matched to it exactly");
+    expect(result.current.result).toMatchObject({ tone: "ok", title: "Route recalculated" });
   });
 
-  it("uses conservative wording for a run found by reading the server (its starter and plan are not established)", async () => {
+  it("follows a run found by reading the server without sending one", async () => {
     handler = () => run("succeeded", { revision: 1 });
     const { result } = setup({ view: view({ in_progress_run_id: "run-1", available: false }), reload: async () => view({}, 1, 1) });
     await waitFor(() => expect(result.current.result?.tone).toBe("ok"));
-    expect(result.current.result?.title).toBe("Your route was recalculated");
-    expect(result.current.result?.text).toMatch(/^A recalculation of your route finished\./);
-    expect(result.current.result?.text).not.toMatch(/^Route recalculated from/);
+    expect(result.current.result?.title).toBe("Route recalculated");
     expect(posts()).toHaveLength(0);
   });
 
@@ -349,8 +336,7 @@ describe("identity: plan version and revision are judged together", () => {
     handler = () => run("succeeded", { revision: 1 });
     const { result } = setup({ view: view({ in_progress_run_id: "run-1", available: false }, null, 1), reload: async () => view({}, 1, 2) });
     await waitFor(() => expect(result.current.result?.tone).toBe("warn"));
-    expect(result.current.result?.title).toBe("Your admin replanned the round");
-    expect(result.current.result?.text).toContain("The finished recalculation is not shown.");
+    expect(result.current.result?.title).toBe("Your admin made a new plan");
   });
 });
 
@@ -360,21 +346,17 @@ describe("what is unresolved is kept apart from the message about it", () => {
     return setup({ reload: async () => { throw new TypeError("still offline"); } });
   };
 
-  it("keeps new requests impossible after the message is dismissed, in the hook as well as on the buttons", async () => {
+  it("keeps new requests impossible, in the hook as well as on the buttons", async () => {
     const { result } = lostAndUnreadable();
     await act(async () => { await result.current.start("configured_start"); });
     expect(result.current.unresolved).toEqual({ kind: "unknown" });
-    act(() => result.current.dismiss());
-    expect(result.current.result).toBeNull();                                   // the message is gone ...
-    expect(result.current.unresolved).toEqual({ kind: "unknown" });             // ... the uncertainty is not
     await act(async () => { await result.current.start("configured_start"); await result.current.start("current_position"); });
     act(() => result.current.open());
     expect(posts()).toHaveLength(1);                                            // no second request, of any kind
     expect(result.current.phase).toBe("idle");                                  // and the choices cannot be opened
     await act(async () => { await result.current.checkAgain(); });              // the read-only check is still available
     expect(result.current.unresolved).toEqual({ kind: "unknown" });             // reads still fail: still unresolved
-    expect(result.current.result?.title).toBe("Could not confirm");
-    act(() => result.current.dismiss());
+    expect(result.current.result?.title).toBe("Not confirmed yet");
     await act(async () => { await result.current.start("configured_start"); });
     expect(posts()).toHaveLength(1);
   });
@@ -383,7 +365,7 @@ describe("what is unresolved is kept apart from the message about it", () => {
     const { result } = lostAndUnreadable();
     await act(async () => { await result.current.start("configured_start"); });
     act(() => result.current.retire());
-    expect(result.current.result?.title).toBe("Could not confirm");             // still shown: it is still unresolved
+    expect(result.current.result?.title).toBe("Not confirmed yet");             // still shown: it is still unresolved
     expect(result.current.unresolved).toEqual({ kind: "unknown" });
 
     handler = sendAndFinishOk;
@@ -400,7 +382,6 @@ describe("what is unresolved is kept apart from the message about it", () => {
     let saved: number | null = null;                                            // the revision the server shows once a recalculation was saved
     const { result } = setup({ view: view({}, null, 1), reload: async () => { if (!readable) throw new TypeError("offline"); return view({}, saved, 1); } });
     await act(async () => { await result.current.start("configured_start"); });
-    act(() => result.current.dismiss());
     expect(result.current.canStart).toBe(true);                                 // the hook's own flag allows it, which is why start() itself must refuse
     await act(async () => { await result.current.start("configured_start"); });
     expect(posts()).toHaveLength(1);
@@ -408,7 +389,7 @@ describe("what is unresolved is kept apart from the message about it", () => {
     readable = true;                                                            // the server can be read now
     await act(async () => { await result.current.checkAgain(); });
     expect(result.current.unresolved).toBeNull();
-    expect(result.current.result?.title).toBe("Nothing was recalculated");
+    expect(result.current.result?.title).toBe("Not recalculated");
     handler = sendAndFinishOk;                                                  // and a new request is possible again
     saved = 1;
     await act(async () => { await result.current.start("configured_start"); });
@@ -422,7 +403,6 @@ describe("what is unresolved is kept apart from the message about it", () => {
     const { result } = setup();
     await act(async () => { await result.current.start("configured_start"); });
     expect(result.current.unresolved).toEqual({ kind: "run" });
-    act(() => result.current.dismiss());
     await act(async () => { await result.current.start("configured_start"); });
     expect(posts()).toHaveLength(1);
     handler = () => run("succeeded", { revision: 1 });

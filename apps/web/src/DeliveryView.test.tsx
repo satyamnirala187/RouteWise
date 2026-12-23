@@ -18,12 +18,8 @@ const plan = (over: Partial<NonNullable<View["plan"]>> = {}): NonNullable<View["
   version: 1, is_current: true, created_at: "2026-10-20T08:00:00Z", out_of_date: false, progress_since_plan: false, superseded_versions: 0,
   real_road: true, recorded: true, route, rider_route: null, ...over,
 });
-const effective = (over: Partial<NonNullable<NonNullable<View["plan"]>["rider_route"]>> = {}) => ({
-  revision: null, origin_label: null, vehicle: "scooter" as const, destination: { kind: "home" as const, label: null }, open_route: false,
-  road_distance_m: 5000, road_duration_s: 600, awaiting_recalculation: null, ...over,
-});
 const view = (parts: Partial<View>): View => ({
-  round_id: "r", round_name: "Round", participating: true,
+  round_id: "r", round_name: "Round", created_at: "2026-10-20T08:00:00Z", participating: true,
   setup: { start: { kind: "office", label: "Office" }, destination: { kind: "home", label: null }, vehicle: "scooter", confirmation: "confirmed" },
   plan: plan(), sequence: [], unsequenced: [], postponed: [], completed: [], reroute: null, ...parts,
 });
@@ -69,45 +65,24 @@ describe("shared stops", () => {
     expect(screen.getByTestId("navigate-unavailable").textContent).toContain("no longer share one valid pin");
   });
 
-  it("note a shared location whose other customers are no longer Pending, keeping its one Navigate", () => {
+  it("keep one Navigate when the other customers are no longer Pending", () => {
     const v = view({ sequence: [stop(1, [item("A")], true)], completed: [item("X", "Completed")] });
     render(<DeliveryView view={v} />);
-    expect(screen.getByTestId("shared-note").textContent).toContain("not Pending now");
     expect(screen.getAllByTestId("navigate-link")).toHaveLength(1);
   });
 });
 
-describe("the Route card", () => {
-  it("keeps its wording without a recalculation", () => {
-    render(<DeliveryView view={view({ plan: plan({ rider_route: effective() }), sequence: [stop(1, [item("A")])] })} />);
-    expect(screen.getByTestId("route-distance").textContent).toContain("Planned road distance for the whole saved route 5.0 km");
-    expect(screen.getByTestId("route-distance").textContent).toContain("This is the plan, not the distance left.");
-    expect(screen.queryByTestId("route-revision")).toBeNull();
-  });
-
-  it("reads the rider's own revision: its number, origin and a planned total that is not the distance left", () => {
-    const rider_route = effective({ revision: { number: 2, trigger: "rider_request", origin_kind: "last_completed_stop", origin_order_code: "A", created_at: "2026-10-20T09:15:00Z" },
-      origin_label: "your last completed stop, not your current position", road_distance_m: 3200, road_duration_s: 420 });
-    render(<DeliveryView view={view({ plan: plan({ rider_route }), sequence: [stop(1, [item("B")])] })} />);
-    expect(screen.getByTestId("route-revision").textContent).toContain("Your route: revision 2");
-    expect(screen.getByTestId("route-revision").textContent).toContain("your last completed stop, not your current position");
-    const distance = screen.getByTestId("route-distance").textContent!;
-    expect(distance).toContain("revision 2 of your route 3.2 km");
-    expect(distance).toContain("traffic-free estimate");
-    expect(distance).toContain("not the distance left");
-  });
-
-  it("says the saved route still ends at the previous destination, also for new coordinates under the same kind", () => {
-    const base = { sequence: [stop(1, [item("A")])] };
-    const moved = view({ ...base, plan: plan({ rider_route: effective({ awaiting_recalculation: "destination_changed" }) }) });
-    const { unmount } = render(<DeliveryView view={moved} />);
-    expect(screen.getByTestId("route-awaiting").textContent).toContain("changed the location of your Home destination");
-    expect(screen.getByTestId("route-awaiting").textContent).toContain("still ends at the previous Home location until you recalculate");
-    unmount();
-    const kind = view({ ...base, setup: { ...moved.setup!, destination: { kind: "warehouse", label: "Warehouse" } },
-      plan: plan({ rider_route: effective({ awaiting_recalculation: "destination_changed" }) }) });
-    render(<DeliveryView view={kind} />);
-    expect(screen.getByTestId("route-awaiting").textContent).toContain("You changed your destination to Warehouse. Your saved route still ends at Home until you recalculate.");
+describe("the next stop", () => {
+  it("makes further customers at the same stop stand out, shows no phone number, and calls directly", () => {
+    render(<DeliveryView view={view({ sequence: [stop(1, [item("A", "Pending", { contact: "9876543210" }), item("B")])] })} />);
+    expect(screen.getByTestId("next-others").textContent).toBe("+1 more customer at this stop");
+    expect(screen.getByTestId("next-others").className).toContain("bg-rw-yellow");
+    expect(screen.getByTestId("next-customer").textContent).not.toMatch(/Phone|98/);
+    expect(screen.getByTestId("next-call").getAttribute("href")).toBe("tel:9876543210");
+    cleanup();
+    render(<DeliveryView view={view({ sequence: [stop(1, [item("A")])] })} />);
+    expect(screen.queryByTestId("next-others")).toBeNull();
+    expect(screen.queryByText(/Plan version|No route has been planned/)).toBeNull();
   });
 });
 

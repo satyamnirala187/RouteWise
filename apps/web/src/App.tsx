@@ -11,8 +11,8 @@ import RiderPage from "./pages/RiderPage";
 import SavedRoutePage from "./pages/SavedRoutePage";
 import { MAX_AGE_MS, readRoute, type SavedRoute } from "./offline/snapshot";
 
-// The old /admin address keeps working and keeps the selected round.
-function ToPrepare() { const { search } = useLocation(); return <Navigate to={{ pathname: "/admin/prepare", search }} replace />; }
+// Another address leads here and keeps the open round (`?round=`).
+function Go({ to }: { to: string }) { const { search } = useLocation(); return <Navigate to={{ pathname: to, search }} replace />; }
 
 // Route guards only choose which screen to show. Every permission is enforced by the API.
 export default function App() {
@@ -80,7 +80,7 @@ export default function App() {
         path="/admin"
         element={session?.role === "admin" ? <AdminShell onSignOut={signOut} /> : <Navigate to={home} replace />}
       >
-        <Route index element={<ToPrepare />} />
+        <Route index element={<Go to="/admin/prepare" />} />
         <Route path="prepare" element={<PreparePage onUnauthorized={onSignedOut} />} />
         <Route path="live" element={<LivePage onUnauthorized={onSignedOut} />} />
         <Route path="history" element={<HistoryPage onUnauthorized={onSignedOut} />} />
@@ -89,7 +89,7 @@ export default function App() {
         path="/rider"
         element={session?.role === "rider" ? <RiderPage session={session} onSignOut={signOut} onUnauthorized={onSignedOut} /> : <Navigate to={home} replace />}
       />
-      <Route path="*" element={<Navigate to={home} replace />} />
+      <Route path="*" element={<Go to={home} />} />
     </Routes>
   );
 }

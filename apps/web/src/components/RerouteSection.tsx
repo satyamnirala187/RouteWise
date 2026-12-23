@@ -1,147 +1,51 @@
 import { KIND_LABEL, type DeliveryView } from "../api";
-import { awaitingText, locationSupport, pendingCount, POSITION_TEXT } from "../reroute";
+import { locationSupport, pendingCount, POSITION_TEXT, STATE_TEXT } from "../reroute";
 import type { Reroute } from "../useReroute";
 import { blackPill, outlinePill, StatusDot, type Tone } from "../ui/primitives";
 
-// Step 4D: "Recalculate my route", a section of its own (the Route card is not touched). It re-orders only the
-// rider's own remaining Pending deliveries through the existing rider-only API. Nothing happens by itself:
-// a postponed customer, a changed destination or an order outside the saved route only OFFER it. Every
-// starting point is a button the rider taps; none is preselected, remembered or used as a silent fallback.
+// "Recalculate my route" (4D): a button and one short status. It re-orders only the rider's own remaining Pending deliveries.
+// Nothing happens by itself, and every starting point is a button the rider taps; none is preselected or remembered.
 
-const optionButton = "flex min-h-14 w-full flex-col items-start justify-center rounded-[13px] border-2 border-rw-ink px-4 py-2 text-left disabled:opacity-40";
-const black = `${blackPill} min-h-12 disabled:opacity-40`;
 const TONE: Record<"ok" | "warn" | "error", Tone> = { ok: "green", warn: "amber", error: "red" };
 
-const PROGRESS: Record<string, string> = {
-  locating: "Getting your location… allow location access if your browser asks.",
-  submitting: "Sending your request…",
-  running: "Recalculating your route…",
-  checking: "Checking your route on the server…",
-  finishing: "Loading your new route…",
-};
-
-export default function RerouteSection({ view, rr, online, statusBusy, postponed, onKeep }: {
-  view: DeliveryView; rr: Reroute; online: boolean; statusBusy: boolean;
-  postponed: string | null;     // the order code just saved as Postponed (offer only, never automatic)
-  onKeep: () => void;
-}) {
+export default function RerouteSection({ view, rr, online }: { view: DeliveryView; rr: Reroute; online: boolean }) {
   const opts = view.reroute;
-  if (!opts || !view.plan) return null;
   const pending = pendingCount(view);
-  const awaiting = awaitingText(view);
+  if (!opts || !view.plan || (pending === 0 && !rr.busy && !rr.result)) return null;
   const support = locationSupport();
-  const blocked = opts.blocked;
-  const readOnly = rr.unresolved !== null;   // the server state is not established: read it before offering another request (the message may be dismissed; this stays)
-  const canChoose = rr.canStart && opts.available && pending > 0 && !readOnly;
-  const start = view.setup?.start;
-  const startName = start ? (start.label && start.label !== KIND_LABEL[start.kind] ? `${KIND_LABEL[start.kind]} (${start.label})` : KIND_LABEL[start.kind]) : "your configured start";
+  const canChoose = rr.canStart && opts.available && pending > 0 && rr.unresolved === null;   // while the server state is not established, it is read before anything else is offered
   const last = opts.last_completed_stop;
+  const start = view.setup?.start;
+  const status: { tone: Tone; text: string } | null =
+    rr.busy ? { tone: "blue", text: rr.phase === "locating" ? "Getting your location…" : "Recalculating…" }
+    : rr.problem ? { tone: "red", text: rr.problem }
+    : rr.unresolved ? { tone: "amber", text: rr.result?.title ?? "Not confirmed yet" }
+    : opts.blocked ? { tone: "amber", text: STATE_TEXT[opts.blocked.code] ?? "Not available now" }
+    : rr.result && rr.result.tone !== "ok" ? { tone: TONE[rr.result.tone], text: rr.result.title }
+    : !online ? { tone: "amber", text: "Needs a connection" }
+    : view.plan.rider_route?.awaiting_recalculation ? { tone: "amber", text: "Destination changed" }
+    : rr.result ? { tone: "green", text: rr.result.title }
+    : view.unsequenced.length > 0 ? { tone: "amber", text: view.unsequenced.length === 1 ? "1 order not in your route" : `${view.unsequenced.length} orders not in your route` }
+    : null;
 
   return (
-    <section id="reroute" className="rounded-[18px] border-2 border-rw-line bg-rw-card p-4 text-base" aria-labelledby="reroute-title" data-testid="reroute" data-phase={rr.phase} aria-busy={rr.busy}>
-      <h2 id="reroute-title" className="text-xl font-extrabold tracking-[-0.03em]">Recalculate my route</h2>
-
-      {postponed && rr.phase === "idle" && (
-        <div className="mt-3" role="status" data-testid="reroute-cue-postponed">
-          <StatusDot tone="amber">{postponed} postponed. Your saved order is unchanged.</StatusDot>
-          <div className="mt-3 grid gap-2">
-            <button type="button" className={black} onClick={rr.open} disabled={!canChoose} data-testid="reroute-recalculate">Recalculate my route</button>
-            <button type="button" className={outlinePill} onClick={onKeep} data-testid="reroute-keep">Keep current order</button>
-          </div>
+    <section id="reroute" aria-label="Recalculate my route" data-testid="reroute" data-phase={rr.phase} data-unresolved={rr.unresolved?.kind} aria-busy={rr.busy} className="grid gap-2">
+      {status && <p role={status.tone === "red" ? "alert" : "status"} data-testid="reroute-status" data-tone={status.tone}><StatusDot tone={status.tone}>{status.text}</StatusDot></p>}
+      {rr.phase === "locating" && <button type="button" className={outlinePill} onClick={rr.cancelLocating} data-testid="reroute-cancel">Cancel</button>}
+      {rr.unresolved && !rr.busy && <button type="button" className={outlinePill} onClick={() => void rr.checkAgain()} disabled={!online} data-testid="reroute-check-again">Check again</button>}
+      {rr.phase === "idle" && !rr.unresolved && pending > 0 && (
+        <button type="button" className={outlinePill} onClick={rr.open} disabled={!canChoose} data-testid="reroute-open">Recalculate my route</button>
+      )}
+      {rr.phase === "choosing" && (
+        <div className="grid gap-2" role="group" aria-labelledby="reroute-from" data-testid="reroute-choices">
+          <p id="reroute-from" className="text-lg font-extrabold">Start from</p>
+          <button type="button" className={`${blackPill} min-h-12 disabled:opacity-40`} disabled={!canChoose || support !== "ok"} onClick={() => void rr.start("current_position")} data-testid="reroute-current">My current location</button>
+          {support !== "ok" && <p data-testid="reroute-support" data-support={support}><StatusDot tone="amber">{POSITION_TEXT[support]}</StatusDot></p>}
+          {last && <button type="button" className={outlinePill} disabled={!canChoose} onClick={() => void rr.start("last_completed_stop", last.order_id)} data-testid="reroute-last">My last stop: {last.customer_name}</button>}
+          {opts.configured_start_allowed && <button type="button" className={outlinePill} disabled={!canChoose} onClick={() => void rr.start("configured_start")} data-testid="reroute-start">{start ? KIND_LABEL[start.kind] : "My start"}</button>}
+          <button type="button" className="min-h-11 text-base font-bold text-rw-muted" onClick={rr.close} data-testid="reroute-close">Cancel</button>
         </div>
-      )}
-      {view.unsequenced.length > 0 && (
-        <p className="mt-3" data-testid="reroute-cue-unsequenced">
-          <StatusDot tone="amber">{view.unsequenced.length === 1 ? "1 Pending order is" : `${view.unsequenced.length} Pending orders are`} not in your saved route</StatusDot>
-        </p>
-      )}
-      {awaiting && (
-        <p className="mt-3" role="status" data-testid="reroute-cue-awaiting">
-          <StatusDot tone="amber">{awaiting}{blocked?.code === "NOT_CONFIRMED" && " Confirm your setup first."}</StatusDot>
-        </p>
-      )}
-
-      {blocked && (
-        <p className="mt-3 text-rw-muted" data-testid="reroute-blocked" data-code={blocked.code}>{blocked.message}</p>
-      )}
-      {!blocked && pending === 0 && (
-        <p className="mt-3 text-rw-muted" data-testid="reroute-nothing">You have no Pending deliveries to recalculate.</p>
-      )}
-      {!online && (
-        <p className="mt-3" role="status" data-testid="reroute-offline"><StatusDot tone="amber">You are offline. Recalculating needs a connection.</StatusDot></p>
-      )}
-
-      {rr.busy && (
-        <div className="mt-3" role="status" data-testid="reroute-progress" data-phase={rr.phase}>
-          <p><StatusDot tone="blue">{PROGRESS[rr.phase]}</StatusDot></p>
-          {rr.phase === "locating" && (
-            <button type="button" className={`${outlinePill} mt-2`} onClick={rr.cancelLocating} data-testid="reroute-cancel">Cancel</button>
-          )}
-        </div>
-      )}
-
-      {rr.result && (
-        <div className="mt-3" role={rr.result.tone === "error" ? "alert" : "status"} data-testid="reroute-result" data-tone={rr.result.tone}>
-          <p><StatusDot tone={TONE[rr.result.tone]}>{rr.result.title}</StatusDot></p>
-          <p className="mt-1 text-rw-muted">{rr.result.text}</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {rr.unresolved && <CheckAgain rr={rr} online={online} />}
-            <button type="button" className={outlinePill} onClick={rr.dismiss} disabled={rr.busy}>Dismiss</button>
-          </div>
-        </div>
-      )}
-      {!rr.result && rr.unresolved && !rr.busy && (
-        <div className="mt-3" role="status" data-testid="reroute-unresolved" data-kind={rr.unresolved.kind}>
-          <p><StatusDot tone="amber">Recalculation not confirmed. Your previous route is still shown.</StatusDot></p>
-          <div className="mt-2"><CheckAgain rr={rr} online={online} /></div>
-        </div>
-      )}
-
-      {rr.phase === "idle" && !postponed && !blocked && pending > 0 && !readOnly && (
-        <button type="button" className={`${black} mt-3 w-full`} onClick={rr.open} disabled={!canChoose} data-testid="reroute-open">Recalculate</button>
-      )}
-
-      {rr.phase === "choosing" && !rr.busy && (
-        <div className="mt-3 space-y-3" data-testid="reroute-choices">
-          <p className="font-bold">Where should the new route start?</p>
-          {rr.problem && <p role="alert" data-testid="reroute-problem"><StatusDot tone="red">{rr.problem}</StatusDot></p>}
-          <button type="button" className={`${optionButton} bg-rw-ink text-rw-paper`} disabled={!canChoose || support !== "ok"}
-            onClick={() => void rr.start("current_position")} data-testid="reroute-current">
-            <span className="font-extrabold">Use my current location</span>
-            <span className="text-sm font-normal">Used once, never stored</span>
-          </button>
-          {support !== "ok" && (
-            <p className="text-rw-muted" data-testid="reroute-support" data-support={support}>{POSITION_TEXT[support]}</p>
-          )}
-          {last && (
-            <button type="button" className={`${optionButton} bg-rw-paper`} disabled={!canChoose}
-              onClick={() => void rr.start("last_completed_stop", last.order_id)} data-testid="reroute-last">
-              <span className="font-extrabold">From my last completed stop: {last.order_code} ({last.customer_name})</span>
-              <span className="text-sm font-normal text-rw-muted">Not your current position</span>
-            </button>
-          )}
-          {opts.configured_start_allowed && (
-            <button type="button" className={`${optionButton} bg-rw-paper`} disabled={!canChoose}
-              onClick={() => void rr.start("configured_start")} data-testid="reroute-start">
-              <span className="font-extrabold">From the {startName} (my configured start)</span>
-              <span className="text-sm font-normal text-rw-muted">Not your current position</span>
-            </button>
-          )}
-          <button type="button" className={outlinePill} onClick={rr.close} data-testid="reroute-close">Close</button>
-        </div>
-      )}
-      {!canChoose && !rr.busy && rr.phase === "choosing" && statusBusy && (
-        <p className="mt-2 text-rw-muted">Waiting for a status change to finish saving…</p>
       )}
     </section>
-  );
-}
-
-/** The read-only follow-up for anything unresolved: it reads the server (never sends a recalculation). */
-function CheckAgain({ rr, online }: { rr: Reroute; online: boolean }) {
-  return (
-    <button type="button" className={outlinePill} onClick={() => void rr.checkAgain()} disabled={!online || rr.busy} data-testid="reroute-check-again">
-      {rr.unresolved?.kind === "run" ? "Check the recalculation again" : "Check my route again"}
-    </button>
   );
 }
