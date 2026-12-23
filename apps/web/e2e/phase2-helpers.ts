@@ -147,11 +147,12 @@ export function hold(on: boolean) {
   else if (existsSync(f)) rmSync(f);
 }
 
-/** No customer or endpoint data in localStorage, sessionStorage or IndexedDB. */
+/** Nothing in localStorage or sessionStorage, and no IndexedDB except a rider's own saved route, which an ended session does not
+ * delete (2A; its content and every deletion: fastapi-offline-route.spec.ts). Never anything for an admin. */
 export async function expectNoBrowserStorage(page: Page) {
   const stored = await page.evaluate(async () => ({
     local: localStorage.length, session: sessionStorage.length,
-    idb: typeof indexedDB.databases === "function" ? (await indexedDB.databases()).length : 0,
+    idb: (await indexedDB.databases()).filter((d) => !(d.name === "routewise" && !location.pathname.startsWith("/admin"))).length,
   }));
   expect(stored).toEqual({ local: 0, session: 0, idb: 0 });
 }

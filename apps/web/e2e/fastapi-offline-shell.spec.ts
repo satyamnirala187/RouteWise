@@ -1,14 +1,13 @@
 /// <reference lib="dom" />
 // Step 5A-1: the offline APP SHELL, in Chromium, against the BUILT app served by FastAPI alone, on a server the spec starts and
 // STOPS itself (e2e/shell-server.ts): "offline" is a refused connection for the page and for the worker, not an emulation.
-// Public shell only: no rider snapshot, no IndexedDB, no queue. Nothing here claims deliveries are available offline; the
-// connect screen says they are not. Isolated e2e database (routewise_e2e) only; never the phone server or routewise_phone.
+// Public shell only; the rider's saved route is fastapi-offline-route.spec.ts. Isolated e2e database (routewise_e2e) only; never the phone server or routewise_phone.
 import { expect, test, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { expectNoBrowserStorage, state } from "./phase2-helpers";
-import { copyBuild, E2E_DIST, secondBuild, ShellServer } from "./shell-server";
+import { connectScreen, controlled, copyBuild, E2E_DIST, install, run, secondBuild, ShellServer, signInAt } from "./shell-server";
 
 const POLICY = "geolocation=(self), camera=(), microphone=()";
 const SHELL_PREFIX = "rw-shell-";
@@ -23,14 +22,6 @@ const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const cacheKeys = (page: Page) => page.evaluate(() => caches.keys().then((k) => k.sort()));
 // Tolerates a navigation in progress, so it can be polled while a page reloads.
 const loadedScripts = (page: Page) => page.evaluate(() => Array.from(document.scripts).map((s) => new URL(s.src).pathname)).catch(() => [] as string[]);
-const controlled = (page: Page) => page.evaluate(() => !!navigator.serviceWorker.controller);
-
-/** First visit online: the worker installs, activates and takes control of the page. */
-async function install(page: Page, origin: string, route = "/login") {
-  await page.goto(origin + route);
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-  await expect.poll(() => controlled(page)).toBe(true);
-}
 
 /** Records Content-Security-Policy violations of the page (none are expected: the worker is allowed by the current policy). */
 async function watchCsp(page: Page) {
@@ -42,22 +33,7 @@ async function watchCsp(page: Page) {
   return () => page.evaluate(() => (window as unknown as { __csp: string[] }).__csp);
 }
 
-async function signInAt(page: Page, origin: string, username: string) {
-  await page.goto(origin + "/login");
-  await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Password").fill(state.passwords[username]);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
-}
 
-const connectScreen = (page: Page) => page.getByRole("heading", { name: "Connect to load your deliveries" });
-
-async function run(browser: import("@playwright/test").Browser, body: (server: ShellServer, ctx: BrowserContext) => Promise<void>, dist = E2E_DIST) {
-  const server = await ShellServer.create();
-  await server.start(dist);
-  const ctx = await browser.newContext({ serviceWorkers: "allow" });
-  try { await body(server, ctx); } finally { await ctx.close(); await server.stop(); }
-}
 
 test("the worker installs on localhost under the current CSP, and its cache is exactly the build's public files", async ({ browser }) => {
   await run(browser, async (server, ctx) => {
@@ -147,7 +123,7 @@ test("an unreachable server at startup is not a sign-out; a real 401 is", async 
   await run(browser, async (server, ctx) => {
     const page = await ctx.newPage();
     await install(page, server.origin);
-    await signInAt(page, server.origin, "rider_a_e2e");
+    await signInAt(page, server.origin, "admin_e2e");
     const before = (await ctx.cookies()).find((c) => c.name === "rw_session")!;
 
     await server.stop();
@@ -160,7 +136,7 @@ test("an unreachable server at startup is not a sign-out; a real 401 is", async 
 
     await server.start(E2E_DIST);   // same origin again
     await page.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();   // still signed in
+    await expect(page.getByRole("button", { name: "Log out" }).first()).toBeVisible();   // still signed in
 
     await ctx.clearCookies();   // the server now answers 401 "Not signed in"
     await page.reload();
@@ -187,7 +163,7 @@ test("the worker never intercepts or caches the API; with customer data on scree
     await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
     await expect(page.getByText(/Seed Customer/).first()).toBeVisible();
     expect(await controlled(page)).toBe(true);
-    await expectNoBrowserStorage(page);                            // nothing in local/session storage or IndexedDB
+    await expectNoBrowserStorage(page);                            // nothing in local/session storage; IndexedDB may hold only the saved route
     await page.getByRole("button", { name: "Log out" }).click();  // POST /api/auth/logout
     await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
 

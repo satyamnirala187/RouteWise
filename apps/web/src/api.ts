@@ -1,6 +1,8 @@
 // Thin API client. The session cookie is HttpOnly and handled by the browser; this module
 // only keeps the per-session CSRF token in memory and sends it on every mutating request.
-// Nothing is written to localStorage/sessionStorage (customer data must not persist here).
+// Customer data is stored only in the rider's saved route (offline/snapshot.ts), which this module deletes on log-in, log-out and deactivation.
+
+import { deleteRoute, logoutPending, setLogoutPending } from "./offline/snapshot";
 
 export type Role = "admin" | "rider";
 export interface SessionInfo {
@@ -69,7 +71,11 @@ export async function api<T>(path: string, opts: { method?: string; json?: unkno
   const res = await fetch(path, { method, headers, body, credentials: "same-origin", cache: "no-store", signal: opts.signal });
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
-  if (!res.ok) throw new ApiError(res.status, messageFrom(data?.detail, res.status), data?.detail);
+  if (!res.ok) {
+    const error = new ApiError(res.status, messageFrom(data?.detail, res.status), data?.detail);
+    if (error.code === "account_disabled") deleteRoute();
+    throw error;
+  }
   return data as T;
 }
 
@@ -86,6 +92,7 @@ export async function loadSession(signal?: AbortSignal): Promise<SessionInfo | n
   try {
     const s = await api<SessionInfo>("/api/auth/session", { signal: timeout.signal });
     setCsrfToken(s.csrf_token);
+    if (logoutPending()) { await logout(); return null; }   // they logged out without a connection: finish that first
     return s;
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) {
@@ -101,14 +108,22 @@ export async function loadSession(signal?: AbortSignal): Promise<SessionInfo | n
 
 export async function login(username: string, password: string): Promise<SessionInfo> {
   await api("/api/auth/login", { method: "POST", json: { username, password } });
+  deleteRoute();   // whoever used this phone before
+  setLogoutPending(false);
   const s = await loadSession();
   if (!s) throw new ApiError(401, "Sign-in failed");
   return s;
 }
 
 export async function logout(): Promise<void> {
+  deleteRoute();
+  setLogoutPending(true);
   try {
-    await api("/api/auth/logout", { method: "POST" });
+    await api("/api/auth/logout", { method: "POST", signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS) });
+    setLogoutPending(false);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) setLogoutPending(false);   // already signed out
+    throw e;
   } finally {
     setCsrfToken(null);
   }

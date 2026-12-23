@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, isDefiniteRefusal, loadSession, logout, SESSION_CHECK_TIMEOUT_MS, setCsrfToken } from "./api";
+import { api, ApiError, isDefiniteRefusal, loadSession, login, logout, SESSION_CHECK_TIMEOUT_MS, setCsrfToken } from "./api";
 
 type Call = { url: string; init: RequestInit };
 let calls: Call[] = [];
@@ -39,11 +39,40 @@ describe("api client", () => {
     expect(calls[0].init.cache).toBe("no-store");
   });
 
-  it("never writes to browser storage", async () => {
-    const set = vi.spyOn(Storage.prototype, "setItem");
+  it("keeps nothing in localStorage or sessionStorage after a confirmed logout", async () => {
     await loadSession();
     await logout();
-    expect(set).not.toHaveBeenCalled();
+    expect([localStorage.length, sessionStorage.length]).toEqual([0, 0]);
+  });
+
+  it("deletes the saved route on log-in, on log-out even without a connection, and when the account is disabled, but not on other failures", async () => {
+    const deleteDatabase = vi.fn();
+    vi.stubGlobal("indexedDB", { deleteDatabase });
+    await login("rider", "x");
+    expect(deleteDatabase).toHaveBeenCalledTimes(1);
+    vi.stubGlobal("fetch", () => respond(401, { detail: "Session expired; sign in again" }));
+    await loadSession();
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+    await loadSession().catch(() => undefined);
+    expect(deleteDatabase).toHaveBeenCalledTimes(1);
+    vi.stubGlobal("fetch", () => respond(401, { detail: { code: "account_disabled", message: "Account disabled" } }));
+    expect(await loadSession()).toBeNull();
+    expect(deleteDatabase).toHaveBeenCalledTimes(2);
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+    await logout().catch(() => undefined);
+    expect(deleteDatabase).toHaveBeenCalledTimes(3);
+  });
+
+  it("finishes a log-out that had no connection before it accepts the session again", async () => {
+    const online = globalThis.fetch;
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+    await logout().catch(() => undefined);
+    vi.stubGlobal("fetch", online);
+    calls.length = 0;
+    expect(await loadSession()).toBeNull();
+    expect(calls.map((c) => c.url)).toEqual(["/api/auth/session", "/api/auth/logout"]);
+    expect(header(calls[1], "X-CSRF-Token")).toBeTruthy();
+    expect(await loadSession()).not.toBeNull();   // only once
   });
 
   it("forgets the CSRF token on logout", async () => {

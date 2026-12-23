@@ -1,12 +1,14 @@
 // A FastAPI server that a spec owns: it serves one built web app (a directory) on a free port and can really be
 // stopped, so "offline" means a refused connection for the page AND for the service worker's own requests.
 // Never the owner's phone server and never the routewise_phone database: it uses the isolated e2e database.
+import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
 import { emitWorker } from "../vite-plugin-shell.ts";
+import { state } from "./phase2-helpers";
 
 const API_DIR = path.resolve(process.cwd(), "../../services/api");   // Playwright runs from apps/web
 /** The build the Playwright config made for the specs (never apps/web/dist, which the phone server serves). */
@@ -81,4 +83,29 @@ export class ShellServer {
     await done;
     clearTimeout(t);
   }
+}
+
+export const controlled = (page: Page) => page.evaluate(() => !!navigator.serviceWorker.controller);
+export const connectScreen = (page: Page) => page.getByRole("heading", { name: "Connect to load your deliveries" });
+
+/** First visit online: the worker installs, activates and takes control of the page. */
+export async function install(page: Page, origin: string, route = "/login") {
+  await page.goto(origin + route);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await expect.poll(() => controlled(page)).toBe(true);
+}
+
+export async function signInAt(page: Page, origin: string, username: string) {
+  await page.goto(origin + "/login");
+  await page.getByLabel("Username").fill(username);
+  await page.getByLabel("Password").fill(state.passwords[username]);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("button", { name: "Log out" }).first()).toBeVisible();
+}
+
+export async function run(browser: Browser, body: (server: ShellServer, ctx: BrowserContext) => Promise<void>, dist = E2E_DIST) {
+  const server = await ShellServer.create();
+  await server.start(dist);
+  const ctx = await browser.newContext({ serviceWorkers: "allow" });
+  try { await body(server, ctx); } finally { await ctx.close(); await server.stop(); }
 }

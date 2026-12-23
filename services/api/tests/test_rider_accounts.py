@@ -118,6 +118,8 @@ def test_deactivation_signs_the_rider_out_and_marks_their_round_out_of_date(worl
     version = db.get(DeliveryRound, w.rid).input_version
     r = w.admin.send("POST", url)
     assert r.status_code == 200 and r.json()["account_active"] is False and r.json()["rounds_invalidated"] == 1
+    refused = rb.get("/api/auth/session")
+    assert refused.status_code == 401 and refused.json()["detail"]["code"] == "account_disabled"  # the phone deletes its saved route
     assert rb.get("/api/rider/rounds").status_code == 401 and Browser(w.app).login("rider_c").status_code == 401
     assert w.browsers["Rider A"].get("/api/rider/rounds").status_code == 200
     assert w.admin.get(f"/api/admin/rounds/{w.rid}/plan").json()["out_of_date"] is True

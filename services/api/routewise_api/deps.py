@@ -86,14 +86,16 @@ def require_user(
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in")
     sess = db.get(Session, token_digest(settings.secret_key, token))
+    user = db.get(User, sess.user_id) if sess is not None else None
+    if user is not None and not user.active:  # before the expiry check: deactivating also ends the session, and the phone must delete its saved route
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, {"code": "account_disabled", "message": "Account disabled"})
     if sess is None or session_expired(sess, now, settings):
         if sess is not None and sess.revoked_at is None:
             sess.revoked_at = now  # expire server-side for good
             db.commit()  # get_db rolls back on exceptions; persist the revocation first
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expired; sign in again")
-    user = db.get(User, sess.user_id)
-    if user is None or not user.active:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Account disabled")
+    if user is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in")
     if request.method in MUTATING:
         check_origin(request, settings)
         if not constant_time_equal(request.headers.get("x-csrf-token"), sess.csrf_token):
