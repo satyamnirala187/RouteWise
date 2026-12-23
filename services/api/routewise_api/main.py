@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import traceback
 from collections.abc import Callable
 from datetime import datetime
 
@@ -10,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.exc import DataError, ProgrammingError
 
 from .config import REPO_ROOT, Settings, load_settings
 from .db import make_engine, make_session_factory
@@ -21,7 +22,17 @@ from .routers import admin, admin_groups, admin_history, admin_live, admin_plann
 MAX_BODY_BYTES = 3 * 1024 * 1024  # covers the 2 MiB workbook limit plus multipart overhead
 WEB_DIST = REPO_ROOT / "apps" / "web" / "dist"
 
-# Never log request bodies or SQL; uvicorn's access log shows method, path (ids only) and status.
+class WithoutQuery(logging.Filter):
+    """uvicorn's access log shows method, path (ids only) and status. The query is cut off: a History search holds customer names."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and len(record.args) == 5:   # client, method, path with query, HTTP version, status
+            record.args = (*record.args[:2], str(record.args[2]).partition("?")[0], *record.args[3:])
+        return True
+
+
+# Never log request bodies or SQL.
+logging.getLogger("uvicorn.access").addFilter(WithoutQuery())
 logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
 log = logging.getLogger("routewise")
 
@@ -100,7 +111,15 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] |
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except _TooLarge:
+            raise   # answered by BodySizeLimit
+        except Exception as exc:
+            # Where it failed, never the message: PostgreSQL puts the whole row ("Failing row contains ...") into it.
+            log.error("unhandled %s (%s) in %s %r\n%s", type(exc).__name__, type(getattr(exc, "orig", None)).__name__, request.method,
+                      request.url.path, "".join(traceback.format_tb(exc.__traceback__)))
+            response = JSONResponse({"detail": "Something went wrong"}, status_code=500)
         for k, v in SECURITY_HEADERS.items():
             response.headers.setdefault(k, v)
         if request.url.path.startswith("/api/"):
@@ -116,6 +135,10 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] |
         # FastAPI's default echoes the submitted input; return field locations and messages only.
         errors = [{"loc": e.get("loc"), "msg": e.get("msg")} for e in exc.errors()]
         return JSONResponse({"detail": errors}, status_code=422)
+
+    @app.exception_handler(DataError)
+    async def value_handler(request: Request, exc: DataError):
+        return JSONResponse({"detail": "Invalid value"}, status_code=422)   # a value PostgreSQL cannot store, such as a NUL character
 
     @app.get("/api/health")
     def health() -> dict:
@@ -135,7 +158,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], datetime] |
 
         @app.get("/{path:path}", include_in_schema=False)
         def spa(path: str):
-            if path.startswith("api/"):
+            if path.startswith("api/") or "\0" in path:
                 return JSONResponse({"detail": "Not Found"}, status_code=404)
             # index.html, sw.js, the manifest and the icons keep fixed names: the browser must revalidate them on every use
             # (ETag), or a new build and a new service worker would never be noticed. Only /assets/* is immutable.

@@ -89,23 +89,27 @@ class Settings:
         return self.env == "production"
 
 
+ENVIRONMENTS = ("development", "production")
+
+
 def load_settings(database_url: str | None = None) -> Settings:
     _load_dotenv(REPO_ROOT / ".env")
-    env = os.environ.get("ROUTEWISE_ENV", "development")
+    env = os.environ.get("ROUTEWISE_ENV") or "development"
+    if env not in ENVIRONMENTS:   # a typo must not quietly run without the production checks
+        raise RuntimeError(f"ROUTEWISE_ENV must be one of {', '.join(ENVIRONMENTS)}")
     secure_default = "true" if env == "production" else "false"
     settings = Settings(
         env=env,
         database_url=database_url or os.environ.get("DATABASE_URL", ""),
         secret_key=os.environ.get("ROUTEWISE_SECRET_KEY", ""),
-        cookie_secure=os.environ.get("ROUTEWISE_COOKIE_SECURE", secure_default).lower() == "true",
+        cookie_secure=(os.environ.get("ROUTEWISE_COOKIE_SECURE") or secure_default).lower() == "true",
         allowed_origins=tuple(
             o.strip()
-            for o in os.environ.get(
-                "ROUTEWISE_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000"
-            ).split(",")
+            for o in (os.environ.get("ROUTEWISE_ALLOWED_ORIGINS")
+                      or "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000").split(",")
             if o.strip()
         ),
-        resolve_short_links=os.environ.get("ROUTEWISE_RESOLVE_SHORT_LINKS", "true").lower() == "true",
+        resolve_short_links=(os.environ.get("ROUTEWISE_RESOLVE_SHORT_LINKS") or "true").lower() == "true",
         valhalla_tiles=Path(os.environ.get("ROUTEWISE_VALHALLA_TILES")
                             or REPO_ROOT / "spikes" / "valhalla" / "data" / "valhalla_tiles"),
         reroute=RerouteLimits(
@@ -120,4 +124,6 @@ def load_settings(database_url: str | None = None) -> Settings:
         raise RuntimeError("ROUTEWISE_SECRET_KEY must be at least 32 characters")
     if settings.is_production and not settings.cookie_secure:
         raise RuntimeError("Refusing to run in production without Secure cookies")
+    if settings.is_production and not all(o.startswith("https://") for o in settings.allowed_origins):
+        raise RuntimeError("In production ROUTEWISE_ALLOWED_ORIGINS must be set, https only")
     return settings

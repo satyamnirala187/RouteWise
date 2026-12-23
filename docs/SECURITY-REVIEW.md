@@ -1,5 +1,7 @@
 # Security review before publication
 
+*Newer: [security recheck before hosting](phase5/security/REPORT.md) (December 2026).*
+
 **Date:** 19 October 2026 · **Prepared by:** Claude Code · **Repository:** https://github.com/satyamnirala187/RouteWise (made **public** on 19 October 2026, with the owner's authorization).
 
 RouteWise is in development and is **not deployed** and **not production-ready**. Public source is not a deployment: no server, database or GitHub Pages site is exposed. This review lowers risk; it does not guarantee that no problem remains.

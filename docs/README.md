@@ -19,7 +19,8 @@ Copied on 12 October 2026 from the RouteWise development package. The copies are
 
 - [Step 2A report](phase5/step2a/REPORT.md): the rider's saved route, readable without a connection
 - [Step 2B report](phase5/step2b/REPORT.md): status changes without a connection, queued and sent once
-- [30-day customer-data purge](phase5/retention/REPORT.md): customer details deleted 30 days after a round is finished (awaiting owner review; not scheduled yet)
+- [Security recheck before hosting](phase5/security/REPORT.md): six fixes, and what hosting must set (awaiting owner review)
+- [30-day customer-data purge](phase5/retention/REPORT.md): customer details deleted 30 days after a round is finished (merged, PR #44; not scheduled yet)
 - [UI cleanup before hosting](phase5/ui-cleanup/REPORT.md): shorter rider and admin screens (merged, PR #43)
 - [Step 5A-1 report](phase5/STEP-5A1-REPORT.md): the offline app shell: a service worker that caches only the public shell (HTML, hashed JS/CSS, manifest, icons), opens the app and deep links without a connection, and shows "Connect to load your deliveries" when the server cannot be reached (not a sign-out). **Deliveries are not available offline** (5A-2). Verified in Chromium against the built app served by FastAPI with a really stopped server; **not** checked on a phone. Implemented and awaiting review; nothing deployed
 

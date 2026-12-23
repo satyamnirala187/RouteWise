@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -19,6 +20,9 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 THROTTLE_WINDOW = timedelta(minutes=15)
 MAX_FAILURES_PER_USERNAME = 5
 MAX_FAILURES_PER_IP = 20
+# One password check at a time: guesses sent in parallel cannot all pass the limit before the first failure is counted, and
+# cannot take 64 MiB each. shortcut: per process, move to a database lock if there is ever more than one API process.
+_checking = threading.Lock()
 
 
 class LoginIn(BaseModel):
@@ -59,8 +63,20 @@ def login(
     check_origin(request, settings)  # login CSRF: only our own pages may post credentials
     if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "JSON required")
-    key = body.username.strip().lower()
+    key = body.username.strip().lower()[:64]   # lower-casing can make it longer than the column
     ip = request.client.host if request.client else "unknown"
+    with _checking:   # taken before the first query, so a waiting request holds no database connection
+        user = _checked_user(db, key, ip, body.password, now)
+    db.execute(delete(LoginFailure).where(LoginFailure.username_key == key))
+    token = new_token()
+    db.add(Session(token_hash=token_digest(settings.secret_key, token), user_id=user.id,
+                   csrf_token=new_token(), created_at=now, last_seen_at=now))
+    _set_cookie(response, settings, token)
+    return {"ok": True, "role": user.role}
+
+
+def _checked_user(db: DBSession, key: str, ip: str, password: str, now: datetime) -> User:
+    """The user whose password this is; otherwise 401 (the failure is counted) or 429."""
     since = now - THROTTLE_WINDOW
     db.execute(delete(LoginFailure).where(LoginFailure.at < since))
     by_user = db.scalar(select(func.count()).where(LoginFailure.username_key == key, LoginFailure.at >= since))
@@ -70,19 +86,14 @@ def login(
 
     # Locked until the session is saved, so a password reset at the same moment also ends this session.
     user = db.scalar(select(User).where(User.username == key).with_for_update(read=True))
-    ok, rehash = verify_password(user.password_hash if user else None, body.password)
+    ok, rehash = verify_password(user.password_hash if user else None, password)
     if not ok or user is None or not user.active:
         db.add(LoginFailure(username_key=key, ip=ip, at=now))
         db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong username or password")
     if rehash:
         user.password_hash = rehash
-    db.execute(delete(LoginFailure).where(LoginFailure.username_key == key))
-    token = new_token()
-    db.add(Session(token_hash=token_digest(settings.secret_key, token), user_id=user.id,
-                   csrf_token=new_token(), created_at=now, last_seen_at=now))
-    _set_cookie(response, settings, token)
-    return {"ok": True, "role": user.role}
+    return user
 
 
 @router.get("/session")

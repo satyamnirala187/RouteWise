@@ -33,7 +33,7 @@ def test_production_cookie_is_secure_and_host_prefixed(app, settings, clock, db_
     assert "Domain" not in cookie
     assert r.headers["strict-transport-security"].startswith("max-age=")
     assert b.get("/api/auth/session").status_code == 200
-    assert b.get("/api/docs").status_code in (404, 200) and prod.openapi_url is None
+    assert "swagger" not in b.get("/api/docs").text.lower() and prod.openapi_url is None
     prod.state.engine.dispose()
 
 
