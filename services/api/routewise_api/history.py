@@ -1,6 +1,6 @@
 """History: the last 15 rounds and their deliveries (read-only). Pure helpers; the endpoints are in routers/admin_history.py.
 
-Older rounds are never deleted or hidden by this module's data, only not listed (retention is a separate owner decision)."""
+Older rounds are never deleted or hidden by this module's data, only not listed. Customer details are deleted after 30 days by retention.py; the order code then stands in the name's place."""
 
 from __future__ import annotations
 

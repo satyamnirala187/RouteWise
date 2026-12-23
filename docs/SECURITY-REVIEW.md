@@ -58,7 +58,7 @@ No credentials, private keys, database secrets, real customer data or private ri
 - Login throttling uses the client IP and must be configured correctly behind a proxy.
 - One API process per database.
 - No backups, HTTPS or monitoring yet.
-- No retention purge (D10).
+- No retention purge (D10). *(Built later: [report](phase5/retention/REPORT.md); it still has to be scheduled at deployment.)*
 
 **Dependencies:**
 - `npm audit`: 0 vulnerabilities.
