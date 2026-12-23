@@ -38,6 +38,7 @@ export default function App() {
     }
   }, []);
 
+  const look = useCallback(() => check(true), [check]);
   useEffect(() => { void check(); return () => checking.current?.abort(); }, [check]);
   useEffect(() => {
     if (!unreachable) return;
@@ -65,7 +66,7 @@ export default function App() {
     onSignedOut();
   }, [onSignedOut]);
 
-  if (unreachable) return saved ? <SavedRoutePage saved={saved} onRefresh={() => check(true)} onSignOut={signOut} /> : <ConnectPage onRetry={() => void check()} />;
+  if (unreachable) return saved ? <SavedRoutePage saved={saved} onRefresh={look} onSignOut={signOut} /> : <ConnectPage onRetry={() => void check()} />;
   if (session === undefined) {
     return <p className="rw p-6 text-rw-muted" role="status">Loading…</p>;
   }

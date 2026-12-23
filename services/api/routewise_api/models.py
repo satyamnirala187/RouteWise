@@ -320,6 +320,20 @@ class Assignment(Base):
                                                       nullable=True, index=True)
 
 
+class StatusOperation(Base):
+    """A rider's status change the server has accepted (step 2B), written with the change itself. The phone names each change
+    with its own `op_id`, so a change that is sent again gets its first answer and is never applied twice."""
+
+    __tablename__ = "status_operations"
+
+    rider_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("riders.id", ondelete="CASCADE"), primary_key=True)
+    op_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)  # the order's version right after the change
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class PlanningRun(Base):
     """One optimization request. The input snapshot lives only in the worker's memory; the
     database keeps its versions and keyed fingerprint. A run never becomes `succeeded` without

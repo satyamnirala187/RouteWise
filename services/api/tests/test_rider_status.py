@@ -12,8 +12,9 @@ import uuid
 
 import pytest
 from sqlalchemy import create_engine, select
+from sqlalchemy import update as update_stmt
 
-from routewise_api.models import Assignment, DeliveryRound, Order, RoutePlan
+from routewise_api.models import Assignment, DeliveryRound, Order, RoutePlan, StatusOperation
 
 from .conftest import Browser
 from .planning_world import PUBLIC_DU, optimize, orders_by_code, plan_now, wait_run
@@ -25,8 +26,9 @@ from .test_rider_deliveries import all_items, deliveries, seq_codes
 from .test_round_setup import choose, put_rider, set_depot, setup_of
 
 
-def post_status(b, order_id, status, version, **kw):
-    return b.send("POST", f"/api/rider/orders/{order_id}/status", json={"status": status, "expected_version": version}, **kw)
+def post_status(b, order_id, status, version, op_id=None, **kw):
+    return b.send("POST", f"/api/rider/orders/{order_id}/status",
+                  json={"status": status, "expected_version": version, **({"op_id": op_id} if op_id else {})}, **kw)
 
 
 def item(view, code):
@@ -413,3 +415,79 @@ def test_status_updates_log_no_customer_fields(world, caplog):
     assert "Test Customer" not in text and "Synthetic parcel" not in text and "0000000" not in text
     for s in PRIVATE:
         assert s not in text
+
+
+# ------------------------------------------------------------------ changes sent again (step 2B)
+
+
+def test_a_change_sent_again_gets_its_first_answer_and_is_not_applied_twice(world, db):
+    w = world
+    plan_now(w)
+    b, codes = mine(w, "Rider A")
+    o = item(deliveries(b, w.rid).json(), codes[0])
+    op = str(uuid.uuid4())
+    first = post_status(b, o["id"], "Completed", o["version"], op).json()
+    assert first["changed"] is True and first["version"] == o["version"] + 1 == first["order"]["version"]
+    versions = round_versions(db, w.rid)
+    again = post_status(b, o["id"], "Completed", o["version"], op)  # the answer was lost, so the phone asks again
+    assert again.status_code == 200 and again.json() == {"changed": False, "version": first["version"], "order": None, "view": None}
+    assert round_versions(db, w.rid) == versions
+
+    # The admin reopens the order: the old change stays "saved", and is not applied to the reopened order.
+    set_status(w, codes[0], "Pending")
+    assert post_status(b, o["id"], "Completed", o["version"], op).json()["version"] == first["version"]
+    assert orders_by_code(w)[codes[0]]["status"] == "Pending"
+    # Even once the order belongs to someone else.
+    db.execute(update_stmt(Assignment).where(Assignment.order_id == uuid.UUID(o["id"])).values(rider_id=uuid.UUID(w.ids["Rider B"])))
+    db.commit()
+    assert post_status(b, o["id"], "Completed", o["version"], op).status_code == 200
+    assert post_status(b, o["id"], "Completed", o["version"], str(uuid.uuid4())).status_code == 404
+
+    rows = db.execute(select(StatusOperation)).scalars().all()
+    assert [(str(r.op_id), str(r.order_id), r.status, r.version) for r in rows] == [(op, o["id"], "Completed", first["version"])]
+    assert set(StatusOperation.__table__.columns.keys()) == {"rider_id", "op_id", "order_id", "status", "version", "at"}  # no customer field
+
+
+def test_a_change_id_belongs_to_one_change_of_one_rider(world, db):
+    w = world
+    plan_now(w)
+    b, codes = mine(w, "Rider A")
+    view = deliveries(b, w.rid).json()
+    one, two = item(view, codes[0]), item(view, codes[1])
+    op = str(uuid.uuid4())
+    assert post_status(b, one["id"], "Postponed", one["version"], op).status_code == 200
+    for order, to in ((one, "Pending"), (two, "Postponed")):
+        r = post_status(b, order["id"], to, order["version"], op)
+        assert r.status_code == 422 and r.json()["detail"]["code"] == "op_id_reused"
+    other, theirs = mine(w, "Rider B")
+    o = item(deliveries(other, w.rid).json(), theirs[0])
+    assert post_status(other, o["id"], "Postponed", o["version"], op).json()["changed"] is True  # another rider's id space
+
+
+def test_a_refused_change_is_not_remembered_and_never_reopens_completed(world, db):
+    w = world
+    plan_now(w)
+    b, codes = mine(w, "Rider A")
+    o = item(deliveries(b, w.rid).json(), codes[0])
+    set_status(w, codes[0], "Completed")
+    op = str(uuid.uuid4())
+    for _ in range(2):
+        r = post_status(b, o["id"], "Postponed", o["version"], op)
+        assert r.status_code == 409 and r.json()["detail"]["code"] == "order_changed"
+    assert orders_by_code(w)[codes[0]]["status"] == "Completed"
+    assert db.scalar(select(StatusOperation)) is None
+
+
+def test_the_same_change_sent_twice_at_once_is_applied_once(world, db, db_url, app):
+    w = world
+    plan_now(w)
+    b, codes = mine(w, "Rider A")
+    o = item(deliveries(b, w.rid).json(), codes[0])
+    twin = Browser(app)
+    assert twin.login("rider_a").status_code == 200
+    op = str(uuid.uuid4())
+    answers = _race(db_url, o["id"], [lambda x=x: post_status(x, o["id"], "Postponed", o["version"], op) for x in (b, twin)])
+    assert sorted(a.status_code for a in answers) == [200, 200]
+    assert sorted(a.json()["changed"] for a in answers) == [False, True]
+    assert {a.json()["version"] for a in answers} == {o["version"] + 1}
+    assert orders_by_code(w)[codes[0]]["version"] == o["version"] + 1

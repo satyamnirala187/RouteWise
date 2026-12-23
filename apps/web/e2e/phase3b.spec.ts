@@ -136,7 +136,9 @@ test("a conflicting change elsewhere is reloaded and explained; nothing is overw
   const { rp } = await riderPage(browser, "p2_dev", rid);
   await edit(admin, rid, codes[0], { status: "Completed" });  // the admin completes it meanwhile
   await action(rp, "Postpone", codes[0]).click();
-  await expect(rp.getByRole("status").filter({ hasText: "Nothing was overwritten" })).toBeVisible();
+  await expect(rp.getByTestId("not-saved")).toContainText("Not saved: Postponed");
+  await expect(rp.getByTestId("not-saved")).toContainText("· now Completed");
+  await expect(rp.getByTestId("not-saved").getByRole("button")).toHaveText(["Dismiss"]);   // a Completed order cannot be reopened, so no Retry
   await expect(orderCard(rp, codes[0])).toHaveAttribute("data-status", "Completed");
   await expect(orderCard(rp, codes[0]).getByRole("button")).toHaveCount(0);
   expect(await serverStatus(admin, rid, codes[0])).toBe("Completed");
@@ -147,36 +149,39 @@ test("a conflicting change elsewhere is reloaded and explained; nothing is overw
   await admin.ctx.dispose();
 });
 
-test("an unconfirmed save shows the last confirmed status and offers a retry; a retry after a lost answer changes nothing twice", async ({ browser }) => {
+test("a change without an answer waits on the phone and is sent again by itself; a lost answer changes nothing twice", async ({ browser }) => {
   const admin = await Api.login("admin_e2e");
   await ensureDepots(admin);
   const { rid, codes } = await soloRound(admin);
   const { rp } = await riderPage(browser, "p2_dev", rid);
+  const synced = () => rp.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));   // the page comes back to the front
 
   // 1. The request never reaches the server.
   await rp.route(STATUS_URL, (r) => r.abort("internetdisconnected"));
   await action(rp, "Postpone", codes[0]).click();
-  const failed = orderCard(rp, codes[0]).getByTestId("status-failed");
-  await expect(failed).toContainText("Could not confirm the save; showing the last confirmed status");
-  await expect(failed).not.toContainText("Not saved");
-  await expect(orderCard(rp, codes[0])).toHaveAttribute("data-status", "Pending");
-  expect(await codesShown(rp.getByTestId("sequence"))).toEqual(codes);
+  await expect(orderCard(rp, codes[0]).getByTestId("waiting")).toHaveText("Waiting to sync");
+  await expect(orderCard(rp, codes[0])).toHaveAttribute("data-status", "Postponed");
+  await expect(rp.locator("header")).toContainText(/Offline · route from \d\d:\d\d · 1 queued/);
+  await expect(rp.getByText(`${codes[0]} saved as Postponed.`)).toHaveCount(0);   // never called saved before it is
   expect(await serverStatus(admin, rid, codes[0])).toBe("Pending");
   await shot(rp, "07-network-failure");
   await rp.unroute(STATUS_URL);
-  await failed.getByRole("button", { name: "Retry: mark Postponed" }).click();
-  await expect(rp.getByText(`${codes[0]} saved as Postponed.`)).toBeVisible();
+  await synced();
+  await expect(rp.getByText("1 update saved")).toBeVisible();
+  await expect(rp.locator("header")).toContainText("Online");
+  await expect(rp.getByTestId("waiting")).toHaveCount(0);
   expect(await serverStatus(admin, rid, codes[0])).toBe("Postponed");
 
-  // 2. The server saves, but the answer is lost: the retry is recognised as already done.
+  // 2. The server saves, but the answer is lost: the change sent again is recognised.
   await rp.route(STATUS_URL, async (r) => { await r.fetch(); await r.abort("connectionreset"); });
   await action(rp, "Postpone", codes[1]).click();
-  await expect(orderCard(rp, codes[1]).getByTestId("status-failed")).toContainText("Could not confirm the save; showing the last confirmed status");
+  await expect(orderCard(rp, codes[1]).getByTestId("waiting")).toBeVisible();
   expect(await serverStatus(admin, rid, codes[1])).toBe("Postponed");  // it did save
   const version = (await ordersOf(admin, rid))[codes[1]].version;
   await rp.unroute(STATUS_URL);
-  await orderCard(rp, codes[1]).getByRole("button", { name: "Retry: mark Postponed" }).click();
-  await expect(rp.getByText(`${codes[1]} was already Postponed; nothing changed.`)).toBeVisible();
+  await synced();
+  await expect(rp.getByTestId("waiting")).toHaveCount(0);
+  await expect(rp.getByTestId("not-saved")).toHaveCount(0);
   expect((await ordersOf(admin, rid))[codes[1]].version).toBe(version);  // no second change
   expect(await codesShown(rp.getByTestId("postponed"))).toEqual([codes[0], codes[1]].sort());
   await rp.context().close();

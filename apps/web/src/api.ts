@@ -365,5 +365,5 @@ export interface DeliveryView {
   } | null;
 }
 export type OriginKind = "current_position" | "last_completed_stop" | "configured_start";
-/** `POST /api/rider/orders/{id}/status` (3B). */
-export interface StatusResult { changed: boolean; order: DeliveryItem; view: DeliveryView; }
+/** `POST /api/rider/orders/{id}/status` (3B). A change the server already had (2B) comes back without order and view. */
+export interface StatusResult { changed: boolean; version: number; order: DeliveryItem | null; view: DeliveryView | null; }

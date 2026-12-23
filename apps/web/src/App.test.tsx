@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { SESSION_CHECK_TIMEOUT_MS, setCsrfToken } from "./api";
+import { update } from "./offline/queue";
 import { MAX_AGE_MS, readRoute, type SavedRoute } from "./offline/snapshot";
 
 vi.mock("./offline/snapshot", async (original) => ({ ...await original<typeof import("./offline/snapshot")>(), readRoute: vi.fn(async () => null) }));   // jsdom has no IndexedDB; the real one is tested in the browser
@@ -82,18 +83,21 @@ describe("a rider's saved route", () => {
   const saved = (at: number) => ({ username: "asha", rider_name: "Asha", saved_at: at, rounds: [round("r1", 1), round("r2", 2)] }) as unknown as SavedRoute;
   const offline = () => Promise.reject(new TypeError("Failed to fetch"));
 
-  it("opens without a connection, with its time, and offers no status change", async () => {
+  it("opens without a connection, with its time, and keeps a status change on the phone", async () => {
     vi.mocked(readRoute).mockResolvedValue(saved(new Date().setHours(0, 1, 0, 0)));
     stub(offline);
     mount();
     expect(await screen.findByText("Offline · saved route from 00:01")).toBeTruthy();
     expect(screen.getByTestId("next-name").textContent).toBe("Customer 1");
-    expect((screen.getByTestId("next-completed") as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByTestId("next-unavailable") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId("next-navigate").getAttribute("href")).toContain("google.com/maps");
+    fireEvent.click(screen.getByTestId("next-unavailable"));
+    expect(await screen.findByText("Offline · saved route from 00:01 · 1 queued")).toBeTruthy();
+    expect(screen.getByText("Postponed · waiting to sync")).toBeTruthy();
+    expect(screen.getByText("Return stop")).toBeTruthy();
     fireEvent.change(screen.getByRole("combobox", { name: "Round" }), { target: { value: "r2" } });
     expect(screen.getByTestId("next-name").textContent).toBe("Customer 2");
-    expect(calls).toEqual(["/api/auth/session"]);
+    expect(new Set(calls)).toEqual(new Set(["/api/auth/session"]));   // nothing is sent without a session
+    await update(() => []);
   });
 
   it("names the day when it was not saved today", async () => {

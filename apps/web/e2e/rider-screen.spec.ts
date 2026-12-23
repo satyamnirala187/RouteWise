@@ -62,15 +62,16 @@ test("the next stop fills the first screen, and the full route opens row by row"
   await back.click();
   await expect(stop).toHaveAttribute("data-order", codes[1]);
 
-  // Offline says when the shown route was read, and a tap is never reported as saved or queued.
+  // Offline says when the shown route was read and how many changes wait; back online they are sent without a tap.
   await rp.context().setOffline(true);
-  await expect(rp.locator("header")).toContainText(/Offline · route from \d\d:\d\d/);
+  await expect(rp.locator("header")).toContainText(/Offline · route from \d\d:\d\d$/);
   await stop.getByTestId("next-unavailable").click();
-  await expect(stop.getByTestId("next-failed")).toContainText("Could not confirm the save");
-  await expect(rp.locator("body")).not.toContainText(/queued|will be sent/i);
-  await rp.context().setOffline(false);
-  await expect(rp.locator("header")).toContainText("Online");
+  await expect(rp.locator("header")).toContainText(/Offline · route from \d\d:\d\d · 1 queued/);
   expect(await status(codes[1])).toBe("Pending");
+  await rp.context().setOffline(false);
+  await expect(rp.getByTestId("toast")).toContainText("1 update saved");
+  await expect(rp.locator("header")).toContainText("Online");
+  expect(await status(codes[1])).toBe("Postponed");
 
   expect(external).toEqual([]);
   await expectNoHorizontalOverflow(rp);

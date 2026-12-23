@@ -1,36 +1,19 @@
 /// <reference lib="dom" />
 // Step 2A: the rider's saved route, in Chromium, against the BUILT app on a FastAPI server that the spec really STOPS (the page and the
-// worker both get a refused connection), and once more with the browser's own offline mode. Read-only: nothing is queued.
+// worker both get a refused connection), and once more with the browser's own offline mode. Status changes: fastapi-offline-queue.spec.ts.
 // Customers are synthetic; plans use the recorded real-road matrices. Isolated e2e database only.
 import { expect, test, type Page } from "@playwright/test";
 import { Api, coords, expectNoHorizontalOverflow, P, PRIVATE_STRINGS, state } from "./phase2-helpers";
 import { shooter } from "./phase3-helpers";
 import { plannedRound } from "./phase4d-helpers";
-import { connectScreen, E2E_DIST, install, run, signInAt, type ShellServer } from "./shell-server";
+import { connectScreen, E2E_DIST, riderOn, run, savedRoute as stored, signInAt } from "./shell-server";
 
 const shot = shooter("E2E_5_2A_SHOTS_DIR", "screenshots", "phase5/step2a");
 const status = (p: Page) => p.locator("header").getByText(/^Offline · saved route from \d\d:\d\d$/);
 const loginPage = (p: Page) => p.getByRole("button", { name: "Log in" });
 const shownOrders = async (p: Page) => (await p.getByTestId("order-code").allTextContents()).map((s) => s.trim());
 
-interface Saved { username: string; saved_at: number; rounds: { round_id: string }[] }
-/** What is on the phone, read straight from IndexedDB; null when there is no database. */
-const stored = (page: Page) => page.evaluate(async () => {
-  if (!(await indexedDB.databases()).some((d) => d.name === "routewise")) return null;
-  const db = await new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open("routewise"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-  try { return await new Promise((ok, no) => { const r = db.transaction("snapshot").objectStore("snapshot").get("route"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); } finally { db.close(); }
-}) as Promise<Saved | null>;
-
-/** A rider signed in under the worker, with their route on screen and saved. */
-async function riderOn(page: Page, server: ShellServer, rid: string, user = "p2_asha") {
-  await install(page, server.origin);
-  await signInAt(page, server.origin, user);
-  await page.goto(`${server.origin}/rider?round=${rid}`);
-  await expect(page.getByTestId("next-name")).toBeVisible();
-  await expect.poll(async () => (await stored(page))?.rounds.some((r) => r.round_id === rid)).toBe(true);
-}
-
-test("airplane mode: after one online visit, reload and reopen show the rider's own route, its time, and no status change", async ({ browser }) => {
+test("airplane mode: after one online visit, reload and reopen show the rider's own route and its time", async ({ browser }) => {
   const { admin, rid, routes } = await plannedRound();
   await run(browser, async (server, ctx) => {
     let page = await ctx.newPage();
@@ -53,13 +36,8 @@ test("airplane mode: after one online visit, reload and reopen show the rider's 
     await shot(page, "offline-next-stop");
     await expect(page.getByTestId("next-navigate")).toHaveAttribute("href", /google\.com\/maps/);
     await expect(page.getByTestId("next-call")).toHaveAttribute("href", /^tel:/);
-    await expect(page.getByTestId("next-completed")).toBeDisabled();
-    await expect(page.getByTestId("next-unavailable")).toBeDisabled();
     await page.getByText("Full route").click();
     expect(await shownOrders(page)).toEqual(online);
-    const row = page.locator(`[data-order="${routes.Asha.at(-1)}"]`);
-    await row.locator("summary").click();
-    for (const b of await row.getByTestId("status-actions").getByRole("button").all()) await expect(b).toBeDisabled();
     await expect(page.getByTestId("reroute")).toHaveCount(0);
     await expect(page.getByTestId("destination-card")).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
@@ -100,8 +78,8 @@ test("the phone holds only this rider's own issued route: no other rider, no Hom
     for (const code of routes.Bilal) expect(text).not.toContain(code);
     const { csrf_token } = await (await page.request.get(server.origin + "/api/auth/session")).json();
     for (const s of [...PRIVATE_STRINGS, "Bilal", "p2_bilal", state.passwords.p2_asha, csrf_token, coords(P.home_r1)]) expect(text).not.toContain(s);
-    expect(await page.evaluate(async () => ({ local: localStorage.length, session: sessionStorage.length, dbs: (await indexedDB.databases()).map((d) => d.name) })))
-      .toEqual({ local: 0, session: 0, dbs: ["routewise"] });
+    expect(await page.evaluate(async () => ({ local: localStorage.length, session: sessionStorage.length, dbs: (await indexedDB.databases()).map((d) => d.name).sort() })))
+      .toEqual({ local: 0, session: 0, dbs: ["routewise", "routewise-queue"] });
   });
   await admin.ctx.dispose();
 });

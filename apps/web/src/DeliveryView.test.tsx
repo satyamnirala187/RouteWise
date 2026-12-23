@@ -113,7 +113,7 @@ describe("the Route card", () => {
 
 describe("status actions while the route is recalculated", () => {
   it("are all disabled", () => {
-    const actions: StatusActions = { saving: null, blocked: true, confirming: null, failed: null, change: vi.fn(), confirm: vi.fn(), retry: vi.fn() };
+    const actions: StatusActions = { saving: null, blocked: true, confirming: null, waiting: new Set(), change: vi.fn(), confirm: vi.fn() };
     render(<DeliveryView view={view({ sequence: [stop(1, [item("A"), item("B")]), stop(2, [item("C")])] })} actions={actions} />);
     const buttons = [...screen.getAllByRole("button")];
     expect(buttons.length).toBeGreaterThan(4);

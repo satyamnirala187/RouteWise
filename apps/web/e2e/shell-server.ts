@@ -109,3 +109,23 @@ export async function run(browser: Browser, body: (server: ShellServer, ctx: Bro
   const ctx = await browser.newContext({ serviceWorkers: "allow" });
   try { await body(server, ctx); } finally { await ctx.close(); await server.stop(); }
 }
+
+/** One record of the app's IndexedDB, read straight from the browser; null when there is no such database. */
+async function record<T>(page: Page, db: string, store: string, key: string): Promise<T | null> {
+  return page.evaluate(async ([name, from, k]) => {
+    if (!(await indexedDB.databases()).some((d) => d.name === name)) return null;
+    const open = await new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open(name); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    try { return await new Promise((ok, no) => { const r = open.transaction(from).objectStore(from).get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); } finally { open.close(); }
+  }, [db, store, key]) as Promise<T | null>;
+}
+export const savedRoute = (page: Page) => record<{ username: string; saved_at: number; rounds: { round_id: string }[] }>(page, "routewise", "snapshot", "route");
+export const queued = async (page: Page) => (await record<Record<string, unknown>[]>(page, "routewise-queue", "queue", "changes")) ?? [];
+
+/** A rider signed in under the worker, with their route on screen and saved. */
+export async function riderOn(page: Page, server: ShellServer, rid: string, user = "p2_asha") {
+  await install(page, server.origin);
+  await signInAt(page, server.origin, user);
+  await page.goto(`${server.origin}/rider?round=${rid}`);
+  await expect(page.getByTestId("next-name")).toBeVisible();
+  await expect.poll(async () => (await savedRoute(page))?.rounds.some((r) => r.round_id === rid)).toBe(true);
+}
