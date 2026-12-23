@@ -7,6 +7,7 @@ import RerouteSection from "../components/RerouteSection";
 import { NotSaved, queuedText, RoundSelect, Toast, waitingToast, type ToastText } from "../components/Queue";
 import Shell from "../components/Shell";
 import type { Note } from "../components/ui";
+import { whenIdle } from "../idle";
 import { nextDelivery } from "../next";
 import { enqueue, sync, update, useQueue, withQueue, type Change } from "../offline/queue";
 import { saveRoute, type SavedRoute } from "../offline/snapshot";
@@ -48,6 +49,9 @@ export default function RiderPage({ session, onSignOut, onUnauthorized }: { sess
   const [toast, setToast] = useState<ToastText>(null);
   const [loadedAt, setLoadedAt] = useState("");  // when the server last confirmed the view on screen
   const savingRef = useRef(false);
+  const roundsTurn = useRef(0), flushTurn = useRef(0);   // the newest request wins, also over an older one that waited for a quiet moment
+  const looking = useRef(false);
+  const learnt = useRef<{ view: View | null; reload: boolean }>({ view: null, reload: false });   // what syncs have learnt and the screen does not show yet
   const rerouteBusy = useRef(false);   // mirrors the reroute flow: a status change is refused while it runs
   const dismissResult = useRef<() => void>(() => undefined);
   const online = useOnline();
@@ -58,8 +62,15 @@ export default function RiderPage({ session, onSignOut, onUnauthorized }: { sess
     setError(e instanceof ApiError && e.status === 404 ? "This round is not available to you." : message);
   }, [onUnauthorized]);
 
-  const loadRounds = useCallback((signal?: AbortSignal) =>
-    api<DeliveryRoundSummary[]>("/api/rider/delivery-rounds", { signal }).then((r) => { if (!signal?.aborted) setRounds(r); return r; }), []);
+  /** `held` (here and below): nobody asked for it, so it reaches the screen only when the rider is not touching it. */
+  const loadRounds = useCallback((signal?: AbortSignal, held = false) => {
+    const turn = ++roundsTurn.current;
+    return api<DeliveryRoundSummary[]>("/api/rider/delivery-rounds", { signal }).then(async (r) => {
+      if (held) await whenIdle();
+      if (!signal?.aborted && turn === roundsTurn.current) setRounds(r);
+      return r;
+    });
+  }, []);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -74,20 +85,21 @@ export default function RiderPage({ session, onSignOut, onUnauthorized }: { sess
   }, [toast]);
 
   const requested = params.get("round");
-  // The round asked for in the address (if it has something to show), else the one already open, else the latest unfinished one.
+  // The round asked for in the address (if it has something to show), else the one already open, else the oldest unfinished one.
   const roundId = !rounds ? null : (rounds.find((r) => r.round_id === requested && (unfinished(r) || r.orders.completed > 0))
-    ?? rounds.find((r) => r.round_id === current.current) ?? rounds.find(unfinished) ?? rounds[0])?.round_id ?? null;
+    ?? rounds.find((r) => r.round_id === current.current) ?? rounds.findLast(unfinished) ?? rounds[0])?.round_id ?? null;
   current.current = roundId;
   const selected = rounds?.find((r) => r.round_id === roundId) ?? null;
 
   /** Load the delivery view for one round; a newer load or a round switch aborts it, and a
    * response for a round that is no longer selected is dropped. */
-  const fetchView = useCallback((id: string): Promise<View | null> => {
+  const fetchView = useCallback((id: string, held = false): Promise<View | null> => {
     viewAc.current?.abort();
     const ac = new AbortController();
     viewAc.current = ac;
     return api<View>(`/api/rider/rounds/${id}/deliveries`, { signal: ac.signal })
-      .then((v) => {
+      .then(async (v) => {
+        if (held) await whenIdle();
         if (ac.signal.aborted || current.current !== id) return null;  // replaced by a newer load or another round
         setView(v); setLoadedAt(clock()); setError(null); setDown(false);
         return v;
@@ -125,36 +137,52 @@ export default function RiderPage({ session, onSignOut, onUnauthorized }: { sess
 
   const offline = !online || down;
   /** Send what waits on the phone and show the server's state. Safe to repeat: the server applies each change once. */
-  const flush = useCallback(async (): Promise<Change[]> => {
+  const flush = useCallback(async (held = false): Promise<Change[]> => {
+    const turn = ++flushTurn.current;
     setSyncing(true);
     const { queue, saved, refused: no, error: e } = await sync(session.username, send);
     setSyncing(false);
     if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return queue; }   // the queue stays for the same rider's next log-in
+    if (saved.length + no > 0) {
+      const view = saved.at(-1)?.result.view ?? null;
+      learnt.current = { view, reload: no > 0 || view === null };
+    }
+    if (held) await whenIdle();
+    if (held && turn !== flushTurn.current) return queue;   // a newer one shows it, together with its own
     setDown(e !== null && !(e instanceof ApiError));
     const id = current.current;
-    const answer = saved.at(-1)?.result.view;
-    if (answer && no === 0 && answer.round_id === id) {
+    const { view: answer, reload } = learnt.current;
+    if (answer && !reload && answer.round_id === id) {
       viewAc.current?.abort();  // an older load must not replace this newer, server-confirmed view
       setView(answer); setLoadedAt(clock());
-    } else if (id && saved.length + no > 0) await fetchView(id).catch(() => undefined);
-    if (saved.length + no > 0) loadRounds().catch(() => undefined);  // picker counts; the list itself is already current
+    } else if (id && (answer || reload)) {
+      try { await fetchView(id); } catch { return queue; }   // the changes stay marked until the server's state can be read
+    }
+    if (answer || reload) loadRounds(undefined, true).catch(() => undefined);  // picker counts; the list itself is already current
+    learnt.current = { view: null, reload: false };
     show(queue);
     return queue;
   }, [session.username, onUnauthorized, fetchView, loadRounds, show]);
 
   // Read the server again when the page comes back to the front and every 30 seconds while it is open, so a route the admin has just issued appears by itself.
   useEffect(() => {
-    const look = () => {
-      if (document.hidden || savingRef.current || rerouteBusy.current) return;
-      loadRounds().then(() => (current.current ? fetchView(current.current) : null)).then(() => { setError(null); setDown(false); }, (e) => {
-        if (e instanceof ApiError && e.status === 401) onUnauthorized();
-        else if (!(e instanceof ApiError)) setDown(true);
-      });
+    const look = async () => {
+      if (looking.current || document.hidden || savingRef.current || rerouteBusy.current) return;
+      looking.current = true;
+      try {
+        await loadRounds(undefined, true);
+        if (current.current) await fetchView(current.current, true);
+        show(await update());
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) return onUnauthorized();
+        await whenIdle();
+        if (!(e instanceof ApiError)) setDown(true);
+      } finally { looking.current = false; }
     };
     document.addEventListener("visibilitychange", look);
     const timer = setInterval(look, REFRESH_MS);
     return () => { document.removeEventListener("visibilitychange", look); clearInterval(timer); };
-  }, [loadRounds, fetchView, onUnauthorized]);
+  }, [loadRounds, fetchView, onUnauthorized, show]);
 
   /** One tap. Duplicate taps are ignored while it is being handled. */
   const change = useCallback(async (item: DeliveryItem, target: Status) => {
@@ -186,7 +214,7 @@ export default function RiderPage({ session, onSignOut, onUnauthorized }: { sess
       if (document.hidden || savingRef.current) return;
       const before = (await update().catch(() => [])).filter((c) => c.username === session.username && !c.refused);
       if (before.length === 0) return;
-      const left = await flush();
+      const left = await flush(true);
       const n = new Set(before.filter((c) => !left.some((o) => o.order_id === c.order_id && o.username === c.username)).map((c) => c.order_id)).size;
       if (n > 0) setToast({ shown: n === 1 ? "1 update saved" : `${n} updates saved` });
     };
@@ -212,7 +240,7 @@ export default function RiderPage({ session, onSignOut, onUnauthorized }: { sess
   /** "Done" on a finished round: open another round that still has something to do, if there is one. */
   const finish = () => {
     loadRounds().then((all) => {
-      const open = all.find((r) => r.round_id !== roundId && unfinished(r));
+      const open = all.findLast((r) => r.round_id !== roundId && unfinished(r));
       if (open) select(open.round_id); else setToast({ shown: "No other deliveries" });
     }).catch(fail("Could not load your rounds."));
   };
@@ -245,7 +273,7 @@ export default function RiderPage({ session, onSignOut, onUnauthorized }: { sess
   const notices = (
     <div className="mt-3 empty:hidden">
       {open.length > 1 && <RoundSelect value={roundId} onChange={select}
-        rounds={rounds.filter((r) => unfinished(r) || r.round_id === roundId).map((r) => ({ id: r.round_id, created_at: r.created_at, left: r.orders.pending + r.orders.postponed }))} />}
+        rounds={rounds.filter((r) => unfinished(r) || r.round_id === roundId).reverse().map((r) => ({ id: r.round_id, created_at: r.created_at, left: r.orders.pending + r.orders.postponed }))} />}
       {problem}
       {note && <p role={note.kind === "error" ? "alert" : "status"} className="py-2"><StatusDot tone={note.kind === "error" ? "red" : "amber"}>{note.text}</StatusDot></p>}
       {shown && <NotSaved refused={refused} view={shown} onRetry={(item, target) => void change(item, target)}

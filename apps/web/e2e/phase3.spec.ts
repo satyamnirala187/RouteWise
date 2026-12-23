@@ -186,6 +186,8 @@ test("riders cannot reach another rider's round, orders or private points by cha
   await gotoRound(rp, "/rider", bilalOnly);
   await expect(rp.getByTestId("delivery-view")).toBeVisible();
   await expect(rp.getByTestId("delivery-view")).not.toHaveAttribute("data-round", bilalOnly);
+  await gotoRound(rp, "/rider", shared);
+  await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-round", shared);
   const html = await rp.content();
   for (const code of [...routes.Bilal, ...bilalOnlyCodes]) expect(html).not.toContain(code);
   // Customer names repeat across imported rounds ("P2 Customer 1…8"), so names are checked

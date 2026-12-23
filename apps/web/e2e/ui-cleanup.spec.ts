@@ -87,8 +87,53 @@ test("rider: the round list appears only with two unfinished rounds, and names n
   await expect(rp.getByRole("combobox", { name: "Round" }).locator("option")).toHaveText([/no route yet$/, /no route yet$/]);
   await clean(rp);
   await shot(rp, "rider-6-two-rounds");
-  await rp.reload();
-  await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-round", two);   // the latest unfinished one opens
+  await rp.goto("/rider");
+  await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-round", one);   // the oldest unfinished one opens
+  await rp.getByRole("combobox", { name: "Round" }).selectOption(two);
+  await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-round", two);
+  await rp.context().close();
+  await admin.ctx.dispose();
+});
+
+test("rider: nothing moves under the thumb: a refresh waits for an open question, a finger on the screen and a quiet moment", async ({ browser }) => {
+  const admin = await Api.login("admin_e2e");
+  await ensureDepots(admin);
+  const rid = await newRound(admin);
+  await prepareRound(admin, rid, [{ user: "p2_dev", vehicle: "bike", capacity: 8, start: "warehouse", kind: "warehouse" }]);
+  const [a, b, c] = (await plan(admin, rid)).Dev;
+  const rp = await newPage(browser);
+  await signIn(rp, "p2_dev");
+  await gotoRound(rp, "/rider", rid);
+  const code = rp.getByTestId("next-code");
+  const complete = async (x: string) => { const o = (await ordersOf(admin, rid))[x]; await admin.ok("PATCH", `/api/admin/orders/${o.id}`, { version: o.version, status: "Completed" }); };
+  /** Ask for a refresh, and see that for two seconds nothing on the screen moves. */
+  const still = async (target: string) => {
+    const box = await rp.getByTestId(target).boundingBox();
+    await comeBack(rp);
+    await rp.waitForTimeout(2000);
+    expect(await rp.getByTestId(target).boundingBox()).toEqual(box);
+  };
+
+  // "Delivered?" is open while the admin completes that very order.
+  await expect(code).toHaveText(a);
+  await rp.getByTestId("next-completed").click();
+  await complete(a);
+  await still("next-confirm");
+  await expect(code).toHaveText(a);
+  await rp.getByRole("button", { name: "Cancel" }).click();
+  await rp.waitForTimeout(2000);
+  await expect(code).toHaveText(a);                                  // just tapped: not yet
+  await expect(code).toHaveText(b, { timeout: 10_000 });             // quiet: now
+
+  // The same with a finger on the screen.
+  const box = (await rp.getByTestId("next-name").boundingBox())!;
+  await rp.mouse.move(box.x + 5, box.y + 5);
+  await rp.mouse.down();
+  await complete(b);
+  await still("next-unavailable");
+  await expect(code).toHaveText(b);
+  await rp.mouse.up();
+  await expect(code).toHaveText(c, { timeout: 10_000 });
   await rp.context().close();
   await admin.ctx.dispose();
 });

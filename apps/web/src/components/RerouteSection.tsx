@@ -37,7 +37,7 @@ export default function RerouteSection({ view, rr, online }: { view: DeliveryVie
         <button type="button" className={outlinePill} onClick={rr.open} disabled={!canChoose} data-testid="reroute-open">Recalculate my route</button>
       )}
       {rr.phase === "choosing" && (
-        <div className="grid gap-2" role="group" aria-labelledby="reroute-from" data-testid="reroute-choices">
+        <div className="grid gap-2" role="group" aria-labelledby="reroute-from" data-testid="reroute-choices" data-hold>
           <p id="reroute-from" className="text-lg font-extrabold">Start from</p>
           <button type="button" className={`${blackPill} min-h-12 disabled:opacity-40`} disabled={!canChoose || support !== "ok"} onClick={() => void rr.start("current_position")} data-testid="reroute-current">My current location</button>
           {support !== "ok" && <p data-testid="reroute-support" data-support={support}><StatusDot tone="amber">{POSITION_TEXT[support]}</StatusDot></p>}

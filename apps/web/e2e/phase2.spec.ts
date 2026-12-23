@@ -419,6 +419,7 @@ test("riders see only their own rounds, destinations and deliveries; Home/Custom
 
   const rp = await newPage(browser);
   await signIn(rp, "p2_asha");
+  await gotoRound(rp, "/rider", rid);
   await expect(card(rp, rid)).toBeVisible();
   await expect(card(rp, other)).toHaveCount(0);
   await card(rp, rid).getByRole("button", { name: "Change destination" }).click();

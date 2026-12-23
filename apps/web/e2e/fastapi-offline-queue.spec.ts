@@ -43,7 +43,7 @@ test("a whole route delivered with the server off: the queue survives reload and
     await page.close();
     page = await ctx.newPage();
     await page.setViewportSize(phone);
-    await page.goto(server.origin + "/");
+    await page.goto(`${server.origin}/?round=${rid}`);
     await expect(next(page)).toHaveText(c);
     await expect(header(page)).toContainText("2 queued");
 
@@ -90,7 +90,7 @@ test("two open tabs reconnecting at the same moment send each change once", asyn
     posts.length = 0;
     await ctx.setOffline(false);
     await expect.poll(() => queued(one)).toEqual([]);
-    for (const p of [one, two]) await expect(header(p)).not.toContainText("queued");
+    for (const p of [one, two]) await expect(header(p)).not.toContainText("queued", { timeout: 15_000 });   // shown once the screen is left alone
     expect(posts).toHaveLength(2);
     expect(new Set(posts).size).toBe(2);
     const after = await ordersOf(admin, rid);

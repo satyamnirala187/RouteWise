@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { loadSession, logout, type SessionInfo } from "./api";
 import AdminShell from "./components/AdminShell";
+import { whenIdle } from "./idle";
 import ConnectPage from "./pages/ConnectPage";
 import HistoryPage from "./pages/HistoryPage";
 import LivePage from "./pages/LivePage";
@@ -31,6 +32,7 @@ export default function App() {
     if (!keep) { setUnreachable(false); setSession(undefined); }
     try {
       const s = await loadSession(ac.signal);
+      if (keep) await whenIdle();   // the live page replaces the saved one: not under the rider's thumb
       if (!ac.signal.aborted) { setUnreachable(false); setSaved(null); setSession(s); }
     } catch {
       const route = await readRoute();

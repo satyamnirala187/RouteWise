@@ -147,16 +147,19 @@ test("without an answer the panel moves on and the change waits; a conflict over
   await rp.unroute(STATUS_URL);
   await synced();
   await expect(rp.getByText("1 update saved")).toBeVisible();
-  await rp.route(STATUS_URL, async (r) => { await r.fetch(); await r.abort("connectionreset"); });
+  let lose = true;
+  await rp.route(STATUS_URL, async (r) => { if (!lose) return r.continue(); await r.fetch(); await r.abort("connectionreset"); });
   await unavailable(rp).click();
   await expect(panel(rp)).toHaveAttribute("data-order", codes[2]);
   const version = (await ordersOf(admin, rid))[codes[1]].version;
-  await rp.unroute(STATUS_URL);
+  lose = false;
   await synced();
   await expect(rp.locator("header")).toContainText("Online");
   await expect(rp.locator("header")).not.toContainText("queued");
   expect([await serverStatus(admin, rid, codes[0]), await serverStatus(admin, rid, codes[1])]).toEqual(["Postponed", "Postponed"]);
   expect((await ordersOf(admin, rid))[codes[1]].version).toBe(version);
+
+  await rp.unroute(STATUS_URL);
 
   // 3. The admin completes the next order meanwhile: refused, nothing overwritten, list reloaded.
   await edit(admin, rid, codes[2], { status: "Completed" });

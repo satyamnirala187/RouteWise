@@ -73,7 +73,7 @@ test("the next stop fills the first screen, and the full route opens row by row"
   await expect(rp.locator("header")).toContainText(/Offline · route from \d\d:\d\d · 1 queued/);
   expect(await status(codes[1])).toBe("Pending");
   await rp.context().setOffline(false);
-  await expect(rp.getByTestId("toast")).toContainText("1 update saved");
+  await expect(rp.getByTestId("toast")).toContainText("1 update saved", { timeout: 15_000 });   // sent at once, shown when the screen is left alone for a moment
   await expect(rp.locator("header")).toContainText("Online");
   expect(await status(codes[1])).toBe("Postponed");
 

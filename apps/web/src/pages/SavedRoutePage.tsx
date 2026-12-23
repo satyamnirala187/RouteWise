@@ -23,9 +23,9 @@ export default function SavedRoutePage({ saved, onRefresh, onSignOut }: { saved:
 
   const rounds = saved.rounds.map((r) => withQueue(r, unsent));
   const open = rounds.filter((r) => nextDelivery(r).kind !== "done");
-  const view = rounds.find((r) => r.round_id === params.get("round")) ?? open[0] ?? rounds[0];
+  const view = rounds.find((r) => r.round_id === params.get("round")) ?? open.at(-1) ?? rounds[0];
   const select = (id: string) => setParams({ round: id }, { replace: true });
-  const other = open.find((r) => r.round_id !== view.round_id);
+  const other = open.findLast((r) => r.round_id !== view.round_id);
   const change = async (item: DeliveryItem, target: Status) => {
     if (saving) return;
     setSaving({ id: item.id, target }); setError(false);
@@ -39,7 +39,7 @@ export default function SavedRoutePage({ saved, onRefresh, onSignOut }: { saved:
       <Toast toast={toast} />
       <DeliveryView view={view} onDone={other && (() => select(other.round_id))} actions={{ saving, confirming, waiting: new Set(unsent.map((c) => c.order_id)), change: (i, t) => void change(i, t), confirm: setConfirming }}
         notices={<div className="mt-3 empty:hidden">
-          {open.length > 1 && <RoundSelect value={view.round_id} onChange={select} rounds={rounds.filter((r) => open.includes(r) || r === view)
+          {open.length > 1 && <RoundSelect value={view.round_id} onChange={select} rounds={rounds.filter((r) => open.includes(r) || r === view).reverse()
             .map((r) => ({ id: r.round_id, created_at: r.created_at, left: r.sequence.flatMap((s) => s.orders).length + r.unsequenced.length + r.postponed.length }))} />}
           {error && <p role="alert"><StatusDot tone="red">Not saved on this phone. Try again.</StatusDot></p>}
           <NotSaved refused={refused} view={view} onRetry={(i, t) => void change(i, t)} onDismiss={(c) => { update((q) => q.filter((o) => o.op_id !== c.op_id)).then(show, () => undefined); }} />

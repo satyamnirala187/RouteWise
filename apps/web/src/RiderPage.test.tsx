@@ -94,16 +94,16 @@ describe("Rider page", () => {
     expect(signOut).toHaveBeenCalledTimes(1);
   });
 
-  it("opens the latest unfinished round, and shows the round list only while two or more are unfinished", async () => {
+  it("opens the oldest unfinished round, and shows the round list only while two or more are unfinished", async () => {
     serve("Pending", [round("done", 0), round("a", 1), round("older", 0)]);
     await waitFor(() => expect(screen.getByTestId("delivery-view").getAttribute("data-round")).toBe("a"));
     expect(screen.queryByRole("combobox", { name: "Round" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
     cleanup();
-    serve("Pending", [round("a", 1), round("b", 2), round("done", 0)]);
-    await screen.findByTestId("delivery-view");
+    serve("Pending", [round("newest", 3), round("b", 2), round("a", 1), round("done", 0)]);
+    await waitFor(() => expect(screen.getByTestId("delivery-view").getAttribute("data-round")).toBe("a"));
     const list = screen.getByRole("combobox", { name: "Round" });
-    expect([...list.querySelectorAll("option")].map((o) => o.textContent)).toEqual([expect.stringMatching(/^Wed,? 23 Dec.*· 1 left$/), expect.stringMatching(/· 2 left$/)]);
+    expect([...list.querySelectorAll("option")].map((o) => o.textContent)).toEqual([expect.stringMatching(/^Wed,? 23 Dec.*· 1 left$/), expect.stringMatching(/· 2 left$/), expect.stringMatching(/· 3 left$/)]);
     expect(list.textContent).not.toMatch(/xlsx|Import/);
     fireEvent.change(list, { target: { value: "b" } });
     await waitFor(() => expect(screen.getByTestId("delivery-view").getAttribute("data-round")).toBe("b"));
@@ -115,7 +115,7 @@ describe("Rider page", () => {
       fireEvent.click(within(await screen.findByTestId("confirm-delivered")).getByText("Yes, delivered"));
       fireEvent.click(await screen.findByText("Done"));
     };
-    serve("Pending", [round("a", 1), round("b", 1)]);
+    serve("Pending", [round("newest", 1), round("b", 1), round("a", 1)]);
     await finish();
     await waitFor(() => expect(screen.getByTestId("delivery-view").getAttribute("data-round")).toBe("b"));
     cleanup();
@@ -131,5 +131,37 @@ describe("Rider page", () => {
     rounds.unshift(round("b", 1), round("c", 1));
     document.dispatchEvent(new Event("visibilitychange"));
     expect(await screen.findByRole("combobox", { name: "Round" })).toBeTruthy();
+  });
+
+  it("changes nothing by itself while a question is open or the screen is touched, and catches up afterwards", async () => {
+    const rounds = [round("a", 1)];
+    serve("Pending", rounds);
+    const back = () => document.dispatchEvent(new Event("visibilitychange"));
+    const list = () => screen.queryByRole("combobox", { name: "Round" });
+    fireEvent.click(within(await screen.findByTestId("status-actions")).getByText("Completed"));
+    const question = await screen.findByTestId("confirm-delivered");
+    rounds.unshift(round("b", 1));
+    back();
+    await new Promise((r) => setTimeout(r, 700));
+    expect(list()).toBeNull();
+    expect(screen.getByTestId("confirm-delivered")).toBe(question);
+
+    fireEvent.pointerDown(document.body);   // a finger stays on the screen after Cancel
+    fireEvent.click(within(question).getByText("Cancel"));
+    await new Promise((r) => setTimeout(r, 700));
+    expect(list()).toBeNull();
+    fireEvent.pointerUp(document.body);
+    back();                                  // the page was put away and is opened again: nobody is touching it
+    await waitFor(() => expect(list()).toBeTruthy());
+  });
+
+  it("shows what was saved when the page opens with a change that still waits, although two syncs start at once", async () => {
+    await update(() => [{ username: "r", op_id: "00000000-0000-4000-8000-000000000001", order_id: "o1", order_code: "RW-1", status: "Completed", version: 5 }]);
+    const sent = serve("Pending", [round("a", 1)]);
+    expect(await screen.findByText("1 update saved")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(/queued/)).toBeNull());
+    expect(screen.getByText("Route complete")).toBeTruthy();
+    expect(screen.getByTestId("rider-order").getAttribute("data-status")).toBe("Completed");
+    expect(new Set(sent.map((s) => s.op_id)).size).toBe(1);
   });
 });

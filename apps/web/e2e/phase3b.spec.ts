@@ -170,12 +170,13 @@ test("a change without an answer waits on the phone and is sent again by itself;
   expect(await serverStatus(admin, rid, codes[0])).toBe("Postponed");
 
   // 2. The server saves, but the answer is lost: the change sent again is recognised.
-  await rp.route(STATUS_URL, async (r) => { await r.fetch(); await r.abort("connectionreset"); });
+  let lose = true;
+  await rp.route(STATUS_URL, async (r) => { if (!lose) return r.continue(); await r.fetch(); await r.abort("connectionreset"); });
   await action(rp, "Postpone", codes[1]).click();
   await expect(orderCard(rp, codes[1]).getByTestId("waiting")).toBeVisible();
   expect(await serverStatus(admin, rid, codes[1])).toBe("Postponed");  // it did save
   const version = (await ordersOf(admin, rid))[codes[1]].version;
-  await rp.unroute(STATUS_URL);
+  lose = false;
   await synced();
   await expect(rp.getByTestId("waiting")).toHaveCount(0);
   await expect(rp.getByTestId("not-saved")).toHaveCount(0);

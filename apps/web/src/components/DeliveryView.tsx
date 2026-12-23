@@ -96,7 +96,7 @@ function NextStop({ view, next, done, total, actions, onDone }: {
 
       <div className="mt-auto pt-8">
         {actions?.confirming === item.id ? (
-          <div data-testid="next-confirm">
+          <div data-testid="next-confirm" data-hold>
             <p id="delivered-question" className="mb-3 text-center text-[17px] font-bold">Delivered? You cannot undo this.</p>
             {/* Cancel takes the place of Completed, so a double tap cannot confirm by accident. */}
             <button type="button" className={`${big} ${teal} min-h-[58px] w-full text-xl`} disabled={busy} aria-busy={saving !== null}
@@ -261,7 +261,7 @@ function StatusControls({ item, actions }: { item: DeliveryItem; actions: Status
   if (item.status === "Completed") return null;
   if (actions.confirming === item.id && item.status === "Pending") {
     return (
-      <div className="pt-2" data-testid="confirm-delivered">
+      <div className="pt-2" data-testid="confirm-delivered" data-hold>
         <p className="font-bold text-rw-ink">Delivered? You cannot undo this.</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <button type="button" className={`${outlinePill} border-rw-tealdark/40 bg-rw-teal`} disabled={busy} aria-busy={mine}

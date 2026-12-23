@@ -78,7 +78,7 @@ describe("a rider's saved route", () => {
     status: "Pending", version: 1, location: { lat: 28.69, lng: 77.21 }, location_issue: null });
   const round = (id: string, n: number) => ({ round_id: id, round_name: `Round ${id}`, created_at: "2026-12-23T16:46:00Z", participating: true, setup: null, plan: null, reroute: null,
     sequence: [{ seq: 1, orders: [item(n)], customers: 1, shared: false, location: { lat: 28.69, lng: 77.21 }, location_issue: null }], unsequenced: [], postponed: [], completed: [] });
-  const saved = (at: number) => ({ username: "asha", rider_name: "Asha", saved_at: at, rounds: [round("r1", 1), round("r2", 2)] }) as unknown as SavedRoute;
+  const saved = (at: number) => ({ username: "asha", rider_name: "Asha", saved_at: at, rounds: [round("r2", 2), round("r1", 1)] }) as unknown as SavedRoute;
   const offline = () => Promise.reject(new TypeError("Failed to fetch"));
 
   it("opens without a connection, with its time, and keeps a status change on the phone", async () => {
