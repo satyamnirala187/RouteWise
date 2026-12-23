@@ -7,11 +7,14 @@ import RerouteSection from "../components/RerouteSection";
 import Shell from "../components/Shell";
 import type { Note } from "../components/ui";
 import { nextDelivery } from "../next";
+import { saveRoute, type SavedRoute } from "../offline/snapshot";
 import { inputClass, outlinePill, StatusDot } from "../ui/primitives";
 import { useOnline } from "../useOnline";
 import { useReroute } from "../useReroute";
 
-const clock = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+/** "09:30", or "Tue 22:10" when it was not today. */
+export const clock = (at = new Date()) =>
+  at.toLocaleString("en-GB", { hour: "2-digit", minute: "2-digit", ...(at.toDateString() === new Date().toDateString() ? {} : { weekday: "short" }) });
 const SAID: Record<Status, string> = { Postponed: "Postponed · will return", Completed: "Completed", Pending: "Returned to Pending" };
 
 // The rider's page, one round at a time (the round is in the URL, never in browser storage):
@@ -99,6 +102,9 @@ export default function RiderPage({ session, onSignOut, onUnauthorized }: { sess
     loadView(roundId);
     return () => { viewAc.current?.abort(); viewAc.current = null; };
   }, [roundId, loadView]);
+
+  // Every view here comes from the server: whenever it changes, the phone's saved route follows.
+  useEffect(() => { if (view) void saveRoute(() => api<Omit<SavedRoute, "saved_at">>("/api/rider/snapshot")); }, [view]);
 
   const refresh = useCallback(() => {
     if (!roundId) return;

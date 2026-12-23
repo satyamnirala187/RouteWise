@@ -5,6 +5,7 @@ recorded real local-Valhalla matrices (planning_world.py)."""
 
 import logging
 import uuid
+from datetime import timedelta
 
 from sqlalchemy import func, select, update
 
@@ -241,3 +242,46 @@ def test_delivery_view_logs_no_customer_fields(world, caplog):
     assert "Test Customer" not in text and "Synthetic parcel" not in text and "0000000" not in text
     for s in PRIVATE:
         assert s not in text
+
+
+def test_the_saved_route_is_the_riders_own_open_issued_rounds_and_nothing_else(world, db, app):
+    w = world
+    assert w.browsers["Rider A"].get("/api/rider/snapshot").json() == {"username": "rider_a", "rider_name": "Rider A", "rounds": []}  # no orders yet
+    plan = plan_now(w)
+    everyone = set(w.codes)
+    for name in w.browsers:
+        r = w.browsers[name].get("/api/rider/snapshot")
+        saved = r.json()
+        assert set(saved) == {"username", "rider_name", "rounds"} and saved["rider_name"] == name
+        [view] = saved["rounds"]
+        assert view == {**deliveries(w.browsers[name], w.rid).json(), "reroute": None}  # what they see online, less the reroute options
+        mine = {o["order_code"] for o in all_items(view)}
+        assert mine == {o["order_code"] for s in routes(plan)[name]["stops"] for o in s["orders"]}
+        assert not any(code in r.text for code in everyone - mine)
+        for s in PRIVATE:
+            assert s not in r.text  # Home/Custom coordinates, their own included
+    assert w.admin.get("/api/rider/snapshot").status_code == 403
+
+    db.execute(update(DeliveryRound).values(issued_at=None))  # not issued: nothing to save
+    db.commit()
+    assert w.browsers["Rider A"].get("/api/rider/snapshot").json()["rounds"] == []
+
+
+def test_the_saved_route_holds_the_newest_three_rounds_with_open_orders(world, db):
+    w = world
+    rider = uuid.UUID(w.ids["Rider A"])
+    owner = db.scalar(select(DeliveryRound.created_by))
+    ids = []
+    for i in range(5):  # round 4, the newest, is finished
+        rnd = DeliveryRound(name=f"Round {i}", created_by=owner, created_at=func.now() + timedelta(minutes=i + 1), issued_at=func.now())
+        db.add(rnd)
+        db.flush()
+        o = Order(order_code=f"RW-S{i}", round_id=rnd.id, source_row=2, customer_name=f"Customer S{i}", product="x", contact="0000000001",
+                  location_link="geo:0,0", location_state="resolved", lat=28.69, lng=77.21, location_source="geo_uri",
+                  status="Completed" if i == 4 else "Postponed" if i == 3 else "Pending")
+        db.add(o)
+        db.flush()
+        db.add(Assignment(order_id=o.id, rider_id=rider))
+        ids.append(str(rnd.id))
+    db.commit()
+    assert [r["round_id"] for r in w.browsers["Rider A"].get("/api/rider/snapshot").json()["rounds"]] == [ids[3], ids[2], ids[1]]

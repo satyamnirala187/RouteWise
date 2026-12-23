@@ -124,6 +124,7 @@ ROUTEWISE_LIVE_TESTS=1 .venv/bin/python -m pytest -q -m live tests/test_planning
 | Endpoint (rider) | Purpose |
 |---|---|
 | `GET /api/rider/delivery-rounds` | Rounds the rider takes part in or holds orders in, newest first, with own Pending/Postponed/Completed counts |
+| `GET /api/rider/snapshot` | What the rider's phone saves for offline reading (step 2A): the delivery views of their newest 3 issued rounds with an open order, without reroute options |
 | `GET /api/rider/rounds/{id}/deliveries` | Own orders in that round: Pending orders in the **current** plan's stop order (`sequence`), Pending orders outside it (`unsequenced`), `postponed`, `completed`; the plan's version, `out_of_date` and own route; own start/destination by kind and depot label only. A round the rider neither takes part in nor holds orders in is a 404 |
 
 Each order carries only name, product, contact (as stored), instructions, status and `location`, which is present only for a resolved pin inside the service area (otherwise `location_issue` says why). The web app builds `tel:` and Google Maps directions links from these in `apps/web/src/links.ts` (format: <https://developers.google.com/maps/documentation/urls/get-started#directions-action>); nothing opens without a tap, and the device location is never requested.
@@ -200,6 +201,7 @@ A **production build** registers a service worker (`/sw.js`) that caches only th
 - **A port that once served the built app keeps its worker.** If you later run something else on the same `localhost:<port>`, clear it (Chrome: site settings → clear data, or DevTools → Application → Service workers → Unregister).
 - **Server header changes and the cached shell:** the cached `index.html` keeps the headers it was installed with (CSP, Permissions-Policy). A header change that comes without a changed web build reaches installed phones only when the worker updates, and the worker updates only when a shell file's bytes change. Release such a change together with a rebuild that changes the shell, and check it on a phone that has the previous build installed. (The geolocation incident was this kind of header.)
 - **Updates:** a new build installs in the background and waits; it is used the next time the app is opened, or when the rider taps "Reload to update". Nothing reloads by itself. Older shell caches (`rw-shell-*` only) are removed when the new build takes over.
+- **The rider's saved route (step 2A):** `src/offline/snapshot.ts` keeps one record in IndexedDB (`routewise`), written only from `GET /api/rider/snapshot`. `api.ts` deletes it on log-in, log-out and `account_disabled`; it expires after 18 hours. Nothing else may store customer data in the browser. Tests: `e2e/fastapi-offline-route.spec.ts` ([report](phase5/step2a/REPORT.md)).
 
 ## Real-phone testing (Phase 3 Wi-Fi; localhost mode since 4D)
 

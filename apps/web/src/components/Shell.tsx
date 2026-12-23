@@ -3,7 +3,7 @@ import type { SessionInfo } from "../api";
 import { Logo, quietButton } from "../ui/primitives";
 
 /** The rider's frame: one phone-width column, the connection state in the header, the account at the very end. */
-export default function Shell({ session, onSignOut, status, children }: { session: SessionInfo; onSignOut: () => void; status?: ReactNode; children: ReactNode }) {
+export default function Shell({ session, onSignOut, status, children }: { session: Pick<SessionInfo, "username" | "rider_name">; onSignOut: () => void; status?: ReactNode; children: ReactNode }) {
   return (
     <div className="rw min-h-dvh bg-rw-canvas text-rw-ink">
       <main className="mx-auto w-full max-w-[430px] px-5 pb-6 pt-5">

@@ -295,7 +295,23 @@ def my_deliveries(round_id: uuid.UUID, current: CurrentUser = Depends(require_ri
     return _delivery_view(db, current.rider.id, round_id, settings)
 
 
-def _delivery_view(db: DBSession, me: uuid.UUID, round_id: uuid.UUID, settings: Settings) -> dict:
+SNAPSHOT_ROUNDS = 3
+
+
+@router.get("/snapshot")
+def my_snapshot(current: CurrentUser = Depends(require_rider), db: DBSession = Depends(get_db, scope="function"),
+                settings: Settings = Depends(get_settings)) -> dict:
+    """What the rider's phone saves for use without a connection (step 2A): their own delivery view of the newest issued
+    rounds in which they still hold a Pending or Postponed order. No coordinates of their start or destination and no
+    reroute options, which need a connection anyway. It names its owner, so a phone never files it under someone else."""
+    still_open = _own_orders(current).where(Order.status != "Completed").with_only_columns(Order.round_id)
+    rounds = db.scalars(select(DeliveryRound.id).where(DeliveryRound.id.in_(still_open))
+                        .order_by(DeliveryRound.created_at.desc(), DeliveryRound.id).limit(SNAPSHOT_ROUNDS)).all()
+    return {"username": current.user.username, "rider_name": current.rider.display_name,
+            "rounds": [_delivery_view(db, current.rider.id, r, settings, reroute=False) for r in rounds]}
+
+
+def _delivery_view(db: DBSession, me: uuid.UUID, round_id: uuid.UUID, settings: Settings, reroute: bool = True) -> dict:
     rnd = db.get(DeliveryRound, round_id, populate_existing=True)
     rr = db.get(RoundRider, (round_id, me)) if rnd is not None else None
     joined = rr is not None and rr.participating
@@ -360,7 +376,7 @@ def _delivery_view(db: DBSession, me: uuid.UUID, round_id: uuid.UUID, settings: 
         "plan": plan_out,
         "sequence": [_stop_entry(n, stops[n], orders_by_id, group_size) for n in sorted(stops)],
         "unsequenced": unsequenced, "postponed": postponed, "completed": completed,
-        "reroute": _reroute_options(db, rnd.id, me, settings) if joined else None,
+        "reroute": _reroute_options(db, rnd.id, me, settings) if joined and reroute else None,
     }
 
 
