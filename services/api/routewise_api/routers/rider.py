@@ -102,7 +102,7 @@ def _locked_own(db: DBSession, current: CurrentUser, round_id: uuid.UUID) -> tup
     A round the rider does not take part in is a 404, exactly like a missing one."""
     rnd = lock_round(db, round_id)
     rr = lock_round_rider(db, round_id, current.rider.id) if rnd is not None else None
-    if rr is None or not rr.participating:
+    if rr is None or not rr.participating or rnd.purged_at is not None:   # finished long ago: takes no new home location
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     return rnd, rr
 
@@ -261,7 +261,7 @@ def my_delivery_rounds(current: CurrentUser = Depends(require_rider), db: DBSess
     me = current.rider.id
     participating = select(RoundRider.round_id).where(RoundRider.rider_id == me, RoundRider.participating.is_(True))
     rounds = db.scalars(select(DeliveryRound)
-                        .where(DeliveryRound.id.in_(participating) | DeliveryRound.id.in_(_own_rounds_with_orders(current)))
+                        .where(DeliveryRound.purged_at.is_(None), DeliveryRound.id.in_(participating) | DeliveryRound.id.in_(_own_rounds_with_orders(current)))
                         .order_by(DeliveryRound.created_at.desc(), DeliveryRound.id)).all()
     ids = [r.id for r in rounds]
     issued = [r.id for r in rounds if r.issued_at is not None]

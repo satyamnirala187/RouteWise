@@ -165,6 +165,8 @@ class DeliveryRound(Base):
     # M5: when the admin first issued the round's routes. NULL: riders see their setup, but no order and no
     # route. Never cleared, so every later plan of an issued round is live at once.
     issued_at: Mapped[datetime | None] = _ts(nullable=True)
+    # When the round's customer details were deleted (retention.py). Such a round takes no new customer data.
+    purged_at: Mapped[datetime | None] = _ts(nullable=True)
 
 
 class Depot(Base):

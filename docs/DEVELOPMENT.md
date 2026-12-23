@@ -209,6 +209,10 @@ A **production build** registers a service worker (`/sw.js`) that caches only th
 
 **Schema check (since 4B).** `scripts/phone-server.sh` first runs `services/api/scripts/phone_db.py check` (read-only) and does not start if `routewise_phone` is on an older migration than the code, printing what to do. It never resets, rebuilds or migrates. To bring an older phone database up to date **and keep its data**, run `services/api/.venv/bin/python services/api/scripts/phone_db.py upgrade` yourself; it touches only `routewise_phone`. `phone_setup.py` remains the explicit, data-deleting rebuild. See guide section A0.
 
+## Customer-data purge
+
+`cd services/api && .venv/bin/python -m routewise_api.cli purge` deletes the customer details of rounds finished 30 days ago ([report](phase5/retention/REPORT.md)). It is meant to run nightly, is safe to repeat, and has no force option. A new column or table that holds customer data must be added to `routewise_api/retention.py`.
+
 ## Database
 
 - Migrations: `services/api/migrations/versions/` (Alembic).

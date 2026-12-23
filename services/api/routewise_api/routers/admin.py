@@ -29,6 +29,7 @@ from ..orders import (
     validate_text,
 )
 from .. import stop_groups
+from ..retention import DELETED_NOTE
 from ..riders import bump_round_input, configuration_blockers
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -319,12 +320,19 @@ def admin_order_view(db: DBSession, order: Order, settings: Settings, groups: di
                                                               .where(Assignment.order_id == order.id))) | groups[order.id]
 
 
+def _refuse_purged(db: DBSession, order: Order) -> None:
+    """Checked under the order's lock, which the purge also takes: no customer data enters a round that is already purged."""
+    if db.scalar(select(DeliveryRound.purged_at).where(DeliveryRound.id == order.round_id)) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"{DELETED_NOTE}. This order can no longer be changed.")
+
+
 def _locked_order(db: DBSession, order_id: uuid.UUID, version: int) -> Order:
     # FOR NO KEY UPDATE: serialises order edits but never blocks the KEY SHARE locks that plan
     # commits take through foreign keys while holding the round lock (no deadlock cycle).
     order = db.get(Order, order_id, with_for_update={"key_share": True})
     if order is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Order not found")
+    _refuse_purged(db, order)
     if order.version != version:
         raise HTTPException(status.HTTP_409_CONFLICT, "This order changed since you opened it; reload and try again")
     return order
@@ -336,6 +344,7 @@ def _locked_for_pin(db: DBSession, order_id: uuid.UUID, version: int) -> tuple[O
     if locked is None or order_id not in locked:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Order not found")
     order = locked[order_id]
+    _refuse_purged(db, order)
     if order.version != version:
         raise HTTPException(status.HTTP_409_CONFLICT, "This order changed since you opened it; reload and try again")
     if order.building_id is not None and not stop_groups.member_ids(db, order.round_id, order.building_id) <= set(locked):
