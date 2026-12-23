@@ -6,16 +6,17 @@ import {
 } from "../api";
 import ImportSheet from "../components/ImportSheet";
 import { BulkAssign, PlanningBadges, StopGroups, type Refreshed } from "../components/OrderTools";
+import OfficeRiders from "../components/OfficeRiders";
 import OrderEditor from "../components/OrderEditor";
+import PlanOptions from "../components/PlanOptions";
+import RoundSetup from "../components/RoundSetup";
 import { blackPill, Card, cardTitle, inputClass, PageHeader, primaryButton, quietButton, Sheet, StatusDot, Track, type Tone } from "../ui/primitives";
 import { isTerminal, km, pollRun } from "../planning";
 import { useErrorHandler, useRounds } from "../useRounds";
-import PlanPage from "./PlanPage";
-import RoundSetupPage from "./RoundSetupPage";
-import SettingsPage from "./SettingsPage";
 
 const label = "text-[13px] font-bold uppercase tracking-[0.04em] text-rw-muted";
 type Drawer = { kind: "fix" | "order"; id: string } | { kind: "row"; row: SkippedRow } | { kind: "setup" | "plan" | "office" } | null;
+const TOOL_TITLE = { setup: "Round setup", plan: "Plan options", office: "Office & riders" };
 type Problem = { title: string; message: string; details: string[] };
 
 const PLAN_TEXT: Record<"none" | "running" | "stale" | "ready" | "issued", { subtitle: string; flow: string; rail: string; tone: Tone }> = {
@@ -200,7 +201,8 @@ export default function PreparePage({ onUnauthorized }: { onUnauthorized: () => 
       </button>;
 
   const drawerOrder = drawer && "id" in drawer ? byId[drawer.id] : undefined;
-  const tool = "inline-flex min-h-11 items-center rounded-full border-2 border-rw-line px-4 text-[15px] font-bold";
+  const tool = drawer?.kind === "setup" || drawer?.kind === "plan" || drawer?.kind === "office" ? drawer.kind : null;
+  const toolButton = "inline-flex min-h-11 items-center rounded-full border-2 border-rw-line px-4 text-[15px] font-bold";
   return (
     <>
       <PageHeader eyebrow={eyebrow} title="Prepare the round."
@@ -240,10 +242,10 @@ export default function PreparePage({ onUnauthorized }: { onUnauthorized: () => 
               </Card>
             )}
             <div className="flex flex-wrap gap-2" role="group" aria-label="Round tools">
-              {list.length > 0 && <button type="button" className={tool} onClick={pickFile}>Import orders</button>}
-              <button type="button" className={tool} onClick={open({ kind: "setup" })}>Round setup</button>
-              <button type="button" className={tool} onClick={open({ kind: "plan" })}>Plan options</button>
-              <button type="button" className={tool} onClick={open({ kind: "office" })}>Office &amp; riders</button>
+              {list.length > 0 && <button type="button" className={toolButton} onClick={pickFile}>Import orders</button>}
+              <button type="button" className={toolButton} onClick={open({ kind: "setup" })}>Round setup</button>
+              <button type="button" className={toolButton} onClick={open({ kind: "plan" })}>Plan options</button>
+              <button type="button" className={toolButton} onClick={open({ kind: "office" })}>Office &amp; riders</button>
             </div>
             {plan && <Routes plan={plan} orders={byId} stale={plan.out_of_date} onOrder={(id) => setDrawer({ kind: "order", id })} />}
             {skipped.length > 0 && <SkippedRows rows={skipped} onFix={(row) => setDrawer({ kind: "row", row })} />}
@@ -301,9 +303,13 @@ export default function PreparePage({ onUnauthorized }: { onUnauthorized: () => 
         <div className="mt-5 flex justify-end"><button type="button" className={blackPill} onClick={() => makePlan(far)}>Plan anyway</button></div>
       </Sheet>
       {importer}
-      <Sheet open={drawer?.kind === "setup"} onClose={close} title="Round setup" variant="drawer" wide><div className="mt-4"><RoundSetupPage embedded onUnauthorized={onUnauthorized} /></div></Sheet>
-      <Sheet open={drawer?.kind === "plan"} onClose={close} title="Plan" variant="drawer" wide><div className="mt-4"><PlanPage embedded onUnauthorized={onUnauthorized} /></div></Sheet>
-      <Sheet open={drawer?.kind === "office"} onClose={close} title="Office & riders" variant="drawer" wide><div className="mt-4"><SettingsPage embedded onUnauthorized={onUnauthorized} /></div></Sheet>
+      <Sheet open={!!tool} onClose={close} title={tool ? TOOL_TITLE[tool] : ""} variant="drawer" wide>
+        <div className="mt-4">
+          {tool === "setup" && <RoundSetup key={roundId} roundId={roundId!} onPlan={open({ kind: "plan" })} onUnauthorized={onUnauthorized} />}
+          {tool === "plan" && <PlanOptions key={roundId} roundId={roundId!} onSetup={open({ kind: "setup" })} onUnauthorized={onUnauthorized} />}
+          {tool === "office" && <OfficeRiders onUnauthorized={onUnauthorized} />}
+        </div>
+      </Sheet>
     </>
   );
 }

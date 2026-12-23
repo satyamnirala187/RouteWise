@@ -4,7 +4,7 @@
 // page.route; no call or navigation is ever opened.
 import { expect, test, type Page, type Route } from "@playwright/test";
 import {
-  Api, ensureDepots, expectNoBrowserStorage, expectNoHorizontalOverflow, gotoRound, hold, newPage, prepareRound, signIn,
+  Api, ensureDepots, expectNoBrowserStorage, expectNoHorizontalOverflow, gotoTool, hold, newPage, prepareRound, signIn,
 } from "./phase2-helpers";
 import { codesShown, edit, newRound, orderCard, ordersOf, plan, riderPage, roundPicker, shooter } from "./phase3-helpers";
 
@@ -90,7 +90,7 @@ test("a rider postpones, returns to Pending and completes their own orders; sect
 
   const ap = await newPage(browser);
   await signIn(ap, "admin_e2e");
-  await gotoRound(ap, "/admin/plan", rid);
+  await gotoTool(ap, "Plan options", rid);
   await expect(ap.getByTestId("progress-since-plan")).toBeVisible();
   await expect(ap.getByTestId("out-of-date")).toHaveCount(0);
   await expect(ap.getByTestId("plan-view")).toContainText("Planned total road distance");

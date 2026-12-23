@@ -1,7 +1,6 @@
 import { KIND_LABEL, VEHICLE_LABEL, type DeliveryPlace, type DeliveryView as View } from "../api";
 import { km, trafficFree } from "../planning";
 import { awaitingText } from "../reroute";
-import { card } from "./ui";
 
 function placeText(p: DeliveryPlace | null | undefined, own = false): string {
   if (!p) return "Not chosen yet";
@@ -23,7 +22,7 @@ export default function RouteCard({ view }: { view: View }) {
   const endsDiffer = !!route && !!setup && !revision && (route.start.kind !== setup.start.kind || route.destination.kind !== setup.destination?.kind);
 
   return (
-    <section className={card} aria-labelledby="plan-status-title" data-testid="plan-status">
+    <section className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200" aria-labelledby="plan-status-title" data-testid="plan-status">
       <h3 id="plan-status-title" className="text-lg font-semibold">Route</h3>
       {!plan ? (
         <p className="mt-1 text-sm text-slate-700" data-testid="no-plan">

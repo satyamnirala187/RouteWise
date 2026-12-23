@@ -12,7 +12,6 @@ const admin = { username: "admin_e2e", role: "admin", rider_name: null, csrf_tok
 const calls: string[] = [];
 function stubAdmin() {
   calls.length = 0;
-  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));   // jsdom has none; the Orders page asks
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     calls.push(`${init?.method ?? "GET"} ${url}`);
     return url === "/api/auth/session" ? json(200, admin) : url === "/api/auth/logout" ? json(200, { ok: true }) : json(200, []);
@@ -37,12 +36,12 @@ describe("admin shell", () => {
     expect(within(main).getByRole("link", { name: "Prepare" }).getAttribute("href")).toBe("/admin/prepare?round=abc");   // round survives the redirect
   });
 
-  it("keeps the old screens reachable from the shell", async () => {
+  it("has no other navigation, and an address of a removed screen lands on Prepare", async () => {
     stubAdmin();
-    open("/admin/live");
-    const earlier = await screen.findByRole("navigation", { name: "Earlier screens" });
-    expect(within(earlier).getAllByRole("link").map((a) => a.textContent)).toEqual(["Round setup", "Plan", "Office & riders"]);
-    expect(screen.getByRole("heading", { name: "Live round." })).toBeTruthy();
+    open("/admin/plan");
+    const main = await screen.findByRole("navigation", { name: "Main" });
+    await waitFor(() => expect(within(main).getByRole("link", { name: "Prepare" }).getAttribute("aria-current")).toBe("page"));
+    expect(screen.getAllByRole("navigation")).toHaveLength(1);
   });
 
   it("Log out asks the server to end the session and shows the log-in page", async () => {

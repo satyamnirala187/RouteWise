@@ -388,7 +388,7 @@ test("two builds: the update banner never covers the last action or the end of a
     await tabB.getByLabel("Username").fill("admin_e2e");
     await tabB.getByLabel("Password").fill(state.passwords.admin_e2e);
     await tabB.getByRole("button", { name: "Log in" }).click();
-    await expect(tabB.getByRole("link", { name: "Round setup" })).toBeVisible();
+    await expect(tabB.getByRole("link", { name: "Prepare" })).toBeVisible();
     await tabB.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const admin = await tabB.evaluate(() => ({ main: document.querySelector("main")!.getBoundingClientRect().bottom, banner: document.querySelector('[data-testid="shell-update"]')!.getBoundingClientRect().top }));
     console.log("update banner, admin page at scroll end:", JSON.stringify(admin));

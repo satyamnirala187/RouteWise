@@ -7,10 +7,7 @@ import HistoryPage from "./pages/HistoryPage";
 import LivePage from "./pages/LivePage";
 import LoginPage from "./pages/LoginPage";
 import PreparePage from "./pages/PreparePage";
-import PlanPage from "./pages/PlanPage";
 import RiderPage from "./pages/RiderPage";
-import RoundSetupPage from "./pages/RoundSetupPage";
-import SettingsPage from "./pages/SettingsPage";
 
 // The old /admin address keeps working and keeps the selected round.
 function ToPrepare() { const { search } = useLocation(); return <Navigate to={{ pathname: "/admin/prepare", search }} replace />; }
@@ -52,7 +49,7 @@ export default function App() {
 
   if (unreachable) return <ConnectPage onRetry={check} />;
   if (session === undefined) {
-    return <p className="p-6 text-slate-500" role="status">Loading…</p>;
+    return <p className="rw p-6 text-rw-muted" role="status">Loading…</p>;
   }
 
   const home = session?.role === "admin" ? "/admin/prepare" : session?.role === "rider" ? "/rider" : "/login";
@@ -68,9 +65,6 @@ export default function App() {
         <Route path="prepare" element={<PreparePage onUnauthorized={onSignedOut} />} />
         <Route path="live" element={<LivePage onUnauthorized={onSignedOut} />} />
         <Route path="history" element={<HistoryPage onUnauthorized={onSignedOut} />} />
-        <Route path="round" element={<RoundSetupPage onUnauthorized={onSignedOut} />} />
-        <Route path="plan" element={<PlanPage onUnauthorized={onSignedOut} />} />
-        <Route path="settings" element={<SettingsPage onUnauthorized={onSignedOut} />} />
       </Route>
       <Route
         path="/rider"

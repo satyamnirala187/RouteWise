@@ -1,4 +1,4 @@
-/* Wrapper rules for the approved UI. They apply only inside an element with class "rw"; the old screens never have one. */
+/* Wrapper rules for the approved UI. They apply only inside an element with class "rw". */
 .rw {
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;  /* owner decision: system sans, no font dependency */
   font-variant-numeric: tabular-nums;

@@ -3,7 +3,7 @@
 // (its screens and device-position capture are 4D); the origin is the rider's configured start,
 // so no device position is involved. Plans use the RECORDED real local-Valhalla DU matrices.
 import { expect, test } from "@playwright/test";
-import { Api, ensureDepots, expectNoHorizontalOverflow, gotoRound, hold, newPage, prepareRound, signIn, P, PRIVATE_STRINGS } from "./phase2-helpers";
+import { Api, ensureDepots, expectNoHorizontalOverflow, gotoTool, hold, newPage, prepareRound, signIn, P, PRIVATE_STRINGS } from "./phase2-helpers";
 import { codesShown, newRound, plan, riderPage, shooter } from "./phase3-helpers";
 
 test.afterEach(() => hold(false));
@@ -46,7 +46,7 @@ test("a rider's own revision drives their cards; the admin sees it noted beside 
 
   const ap = await newPage(browser);
   await signIn(ap, "admin_e2e");
-  await gotoRound(ap, "/admin/plan", rid);
+  await gotoTool(ap, "Plan options", rid);
   const asha = ap.getByTestId("plan-route").filter({ hasText: "Asha" });
   await expect(asha.getByTestId("rider-revision")).toContainText("Recalculated by the rider");
   await expect(asha.getByTestId("rider-revision")).toContainText("from their configured start");

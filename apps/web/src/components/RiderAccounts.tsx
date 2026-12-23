@@ -1,21 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, VEHICLE_LABEL, type RiderProfile, type Vehicle } from "../api";
 import { blackPill, Card, cardTitle, inputClass, outlinePill, quietButton, StatusDot } from "../ui/primitives";
-import type { Note } from "./ui";
+import { Message, type Note } from "./ui";
 
 const field = `${inputClass} mt-1 font-normal`;
 const submit = `${blackPill} w-full disabled:opacity-40 sm:w-auto`;
-
-/** The result of a request, in the approved dot-and-label style. */
-export function Result({ note, onReload }: { note: Note; onReload?: () => void }) {
-  if (!note) return null;
-  return (
-    <div role={note.kind === "error" ? "alert" : "status"}>
-      <StatusDot tone={note.kind === "error" ? "red" : note.kind === "warn" ? "amber" : "green"}>{note.text}</StatusDot>
-      {onReload && <button type="button" onClick={onReload} className={`${quietButton} underline`}>Reload the latest version</button>}
-    </div>
-  );
-}
 
 /** Rider accounts (M7): add, edit, set password, deactivate, reactivate. A typed password lives only in its form field until it is sent. */
 export default function RiderAccounts({ riders, onSaved, onReload, onUnauthorized }: {
@@ -32,7 +21,7 @@ export default function RiderAccounts({ riders, onSaved, onReload, onUnauthorize
       </div>
       {adding && <AddRider onCancel={() => setAdding(false)} onUnauthorized={onUnauthorized}
         onAdded={(name) => { setAdding(false); setNote({ kind: "ok", text: `${name} added.` }); onReload(); }} />}
-      <div className="mt-3 empty:hidden"><Result note={note} /></div>
+      <div className="mt-3 empty:hidden"><Message note={note} /></div>
       {riders.length === 0 && !adding && <p className="mt-3 text-rw-muted">No riders yet.</p>}
       <ul className="mt-2 divide-y divide-rw-divider">
         {riders.map((r) => (
@@ -116,7 +105,7 @@ function AddRider({ onAdded, onCancel, onUnauthorized }: { onAdded: (name: strin
         <button disabled={busy} className={submit}>Add rider</button>
         <button type="button" className={quietButton} onClick={onCancel}>Cancel</button>
       </div>
-      <div className="mt-3 empty:hidden"><Result note={note} /></div>
+      <div className="mt-3 empty:hidden"><Message note={note} /></div>
     </form>
   );
 }
@@ -180,7 +169,7 @@ function EditRider({ rider, onSaved, onReload, onUnauthorized }: {
           )}
         </>
       )}
-      <Result note={note} onReload={conflict ? () => { setNote(null); onReload(); } : undefined} />
+      <Message note={note} onReload={conflict ? () => { setNote(null); onReload(); } : undefined} />
     </div>
   );
 }

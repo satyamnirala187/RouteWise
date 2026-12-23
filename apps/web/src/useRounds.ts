@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router";
 import { api, ApiError, type RoundSummary } from "./api";
 
 /** The selected round lives in the URL (`?round=`), never in browser storage. Without a
- * parameter the newest round is shown, as on the Phase 1 Orders page. */
+ * parameter the newest round is shown. */
 export function useRounds(onError: (e: unknown) => void) {
   const [params, setParams] = useSearchParams();
   const [rounds, setRounds] = useState<RoundSummary[] | null>(null);

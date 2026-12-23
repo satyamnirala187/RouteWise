@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, isDefiniteRefusal, type AdminOrder, type RoundRider, type StopGroupOrderRef, type StopGroupOverview } from "../api";
-import { inputClass, Message, primaryButton, secondaryButton, type Note } from "./ui";
+import { blackPill, inputClass, outlinePill, StatusDot } from "../ui/primitives";
+import { Message, type Note } from "./ui";
+
+const badge = "rounded-full border border-rw-line px-2 py-0.5 text-xs font-bold text-rw-ink";
+const action = `${blackPill} disabled:opacity-40`;
 
 /** Owner (assigned rider from the current plan) and owner lock are different things and are
  * always shown separately. */
@@ -9,25 +13,25 @@ export function PlanningBadges({ order, names }: { order: AdminOrder; names: Rec
   return (
     <>
       {p.assigned_rider_id && (
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-800" data-testid="assigned-badge">
+        <span className={badge} data-testid="assigned-badge">
           Assigned: {names[p.assigned_rider_id] ?? "rider not in round"}
         </span>
       )}
       {p.locked_rider_id && (
-        <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-900" data-testid="lock-badge">
+        <span className={badge} data-testid="lock-badge">
           🔒 Locked to {names[p.locked_rider_id] ?? "rider not in round"}
         </span>
       )}
       {p.first_priority && (
-        <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-900" data-testid="priority-badge">First delivery</span>
+        <span className={badge} data-testid="priority-badge">First delivery</span>
       )}
       {order.stop_group && (
-        <span className="rounded-full bg-teal-100 px-2 py-0.5 text-xs font-semibold text-teal-900" data-testid="group-badge">
+        <span className={badge} data-testid="group-badge">
           🏢 One stop with {order.stop_group.members.filter((c) => c !== order.order_code).join(", ")}
         </span>
       )}
       {!order.stop_group && order.same_pin_as.length > 0 && (
-        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950" data-testid="same-pin-badge">
+        <span className={badge} data-testid="same-pin-badge">
           Same pin as {order.same_pin_as.join(", ")}
         </span>
       )}
@@ -74,31 +78,31 @@ export function BulkAssign({ roundId, orders, riders, names, onDone, onUnauthori
     <details className="mt-4 rounded-[18px] border-2 border-rw-line bg-rw-card p-4" data-testid="bulk-assign">
       <summary className="min-h-11 cursor-pointer content-center text-lg font-extrabold tracking-[-0.02em]">Bulk assign</summary>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className={secondaryButton} onClick={() => setSelected(new Set(pending.filter((o) => !o.planning.locked_rider_id).map((o) => o.id)))}>
+        <button type="button" className={outlinePill} onClick={() => setSelected(new Set(pending.filter((o) => !o.planning.locked_rider_id).map((o) => o.id)))}>
           Select unlocked Pending
         </button>
-        <button type="button" className={secondaryButton} onClick={() => setSelected(new Set())}>Clear selection</button>
+        <button type="button" className={outlinePill} onClick={() => setSelected(new Set())}>Clear selection</button>
       </div>
       <ul className="mt-3 grid max-h-72 gap-1 overflow-y-auto sm:grid-cols-2" aria-label="Orders to assign">
         {pending.map((o) => (
           <li key={o.id}>
-            <label className="flex min-h-11 items-center gap-2 rounded-md px-2 text-sm hover:bg-slate-50">
-              <input type="checkbox" className="size-5" checked={selected.has(o.id)} onChange={() => toggle(o.id)} />
-              <span className="font-mono text-xs text-slate-500">{o.order_code}</span>
+            <label className="flex min-h-11 items-center gap-2 px-2">
+              <input type="checkbox" className="size-5 accent-rw-ink" checked={selected.has(o.id)} onChange={() => toggle(o.id)} />
+              <span className="font-mono text-xs text-rw-muted">{o.order_code}</span>
               <span className="min-w-0 truncate">{o.customer_name}</span>
-              {o.planning.locked_rider_id && <span className="text-xs text-indigo-800">🔒 {names[o.planning.locked_rider_id]}</span>}
+              {o.planning.locked_rider_id && <span className="text-xs text-rw-muted">🔒 {names[o.planning.locked_rider_id]}</span>}
             </label>
           </li>
         ))}
       </ul>
       <div className="mt-3 flex flex-wrap items-end gap-2">
-        <label className="min-w-48 flex-1 text-sm font-medium">Lock selected orders to
-          <select className={inputClass} value={riderId} onChange={(e) => setRiderId(e.target.value)}>
+        <label className="min-w-48 flex-1 text-base font-bold">Lock selected orders to
+          <select className={`${inputClass} mt-1 font-normal`} value={riderId} onChange={(e) => setRiderId(e.target.value)}>
             <option value="">No one (clear their locks)</option>
             {riders.map((r) => <option key={r.rider_id} value={r.rider_id}>{r.display_name}</option>)}
           </select>
         </label>
-        <button type="button" disabled={busy} className={primaryButton} onClick={apply}>Apply to {selected.size} order(s)</button>
+        <button type="button" disabled={busy} className={action} onClick={apply}>Apply to {selected.size} order(s)</button>
       </div>
       <div className="mt-3"><Message note={note} onReload={conflict ? () => { setNote(null); onDone(); } : undefined} /></div>
     </details>
@@ -183,14 +187,14 @@ export function StopGroups({ roundId, overview, onDone, onUnauthorized }: {
       <summary className="min-h-11 cursor-pointer content-center text-lg font-extrabold tracking-[-0.02em]">
         Same-building stops{count > 0 ? ` (${overview.groups.length} grouped, ${overview.suggestions.length} suggested)` : ""}
       </summary>
-      {count === 0 && <p className="text-sm text-slate-600" data-testid="no-stop-groups">No orders share an identical pin.</p>}
+      {count === 0 && <p className="text-rw-muted" data-testid="no-stop-groups">No orders share an identical pin.</p>}
 
       {overview.suggestions.length > 0 && (
         <ul className="mt-3 space-y-2" aria-label="Suggested stops">
           {overview.suggestions.map((s) => (
-            <li key={s.orders.map((o) => o.id).join()} className="rounded-lg bg-amber-50 p-3 text-sm ring-1 ring-amber-200" data-testid="group-suggestion">
-              <p className="font-medium">Same pin: {s.orders.map((o) => `${o.order_code} (${o.status})`).join(", ")}</p>
-              <button type="button" disabled={busy || reloading} className={`${primaryButton} mt-2`} onClick={() => groupAsOneStop(s.orders)}>
+            <li key={s.orders.map((o) => o.id).join()} className="rounded-[13px] border-2 border-rw-line p-3" data-testid="group-suggestion">
+              <p className="break-words font-bold">Same pin: {s.orders.map((o) => `${o.order_code} (${o.status})`).join(", ")}</p>
+              <button type="button" disabled={busy || reloading} className={`${action} mt-2`} onClick={() => groupAsOneStop(s.orders)}>
                 Group as one stop
               </button>
             </li>
@@ -201,11 +205,11 @@ export function StopGroups({ roundId, overview, onDone, onUnauthorized }: {
       {overview.groups.length > 0 && (
         <ul className="mt-3 space-y-2" aria-label="Stop groups">
           {overview.groups.map((g) => (
-            <li key={g.id} className="rounded-lg bg-teal-50 p-3 text-sm ring-1 ring-teal-200" data-testid="stop-group">
-              <p className="font-medium">One stop: {g.orders.map((o) => o.order_code).join(", ")}</p>
+            <li key={g.id} className="rounded-[13px] border-2 border-rw-line p-3" data-testid="stop-group">
+              <p className="break-words font-bold">One stop: {g.orders.map((o) => o.order_code).join(", ")}</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {g.orders.map((o) => (
-                  <button key={o.id} type="button" disabled={busy || reloading} className={secondaryButton} onClick={() => ungroup(o)}
+                  <button key={o.id} type="button" disabled={busy || reloading} className={outlinePill} onClick={() => ungroup(o)}
                     aria-label={`Ungroup ${o.order_code}`}>
                     Ungroup {o.order_code}
                   </button>
@@ -217,7 +221,7 @@ export function StopGroups({ roundId, overview, onDone, onUnauthorized }: {
       )}
       <div className="mt-3">
         {reloading
-          ? <p role="status" data-testid="groups-reloading" className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800">Reloading the current groups…</p>
+          ? <p role="status" data-testid="groups-reloading"><StatusDot tone="blue">Reloading the current groups…</StatusDot></p>
           : <Message note={note} reloadLabel={reload === "uncertain" ? "Reload the current groups" : undefined}
               onReload={reload ? () => reloadFromServer() : undefined} />}
       </div>
