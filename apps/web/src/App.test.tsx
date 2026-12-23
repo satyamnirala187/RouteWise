@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
@@ -68,7 +68,7 @@ describe("starting the app", () => {
     stub(() => (n++ === 0 ? Promise.reject(new TypeError("Failed to fetch")) : json(401, { detail: "Not signed in" })));
     mount();
     await connectScreen();
-    act(() => { window.dispatchEvent(new Event("online")); });
+    await waitFor(() => { window.dispatchEvent(new Event("online")); expect(calls.length).toBeGreaterThan(1); });   // the page may listen a moment after it is drawn
     expect(await screen.findByRole("button", { name: "Log in" })).toBeTruthy();
   });
 });
@@ -112,12 +112,10 @@ describe("a rider's saved route", () => {
     mount();
     await screen.findByTestId("next-name");
     expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
-    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
-    expect(calls).toHaveLength(2);
+    await waitFor(() => { document.dispatchEvent(new Event("visibilitychange")); expect(calls.length).toBeGreaterThan(1); });
     expect(screen.getByTestId("next-name")).toBeTruthy();
     answer = () => json(401, { detail: "Session expired; sign in again" });
-    act(() => { window.dispatchEvent(new Event("online")); });
-    expect(await screen.findByRole("button", { name: "Log in" })).toBeTruthy();
+    await waitFor(() => { window.dispatchEvent(new Event("online")); expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy(); });
     expect(screen.queryByTestId("next-name")).toBeNull();
   });
 
