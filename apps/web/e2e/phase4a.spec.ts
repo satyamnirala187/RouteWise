@@ -131,42 +131,40 @@ test("Customer unavailable postpones only that order, and the panel moves on onl
   await admin.ctx.dispose();
 });
 
-test("an uncertain save keeps the same customer and retries safely; a conflict overwrites nothing", async ({ browser }) => {
+test("without an answer the panel moves on and the change waits; a conflict overwrites nothing", async ({ browser }) => {
   const admin = await Api.login("admin_e2e");
   await ensureDepots(admin);
   const { rid, codes } = await soloRound(admin);
   const { rp } = await riderPage(browser, "p2_dev", rid);
+  const synced = () => rp.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 
   // 1. The request never reaches the server.
   await rp.route(STATUS_URL, (r) => r.abort("internetdisconnected"));
   await unavailable(rp).click();
-  const failed = panel(rp).getByTestId("next-failed");
-  await expect(failed).toContainText("Could not confirm the save; showing the last confirmed status");
-  await expect(panel(rp)).toHaveAttribute("data-order", codes[0]);
+  await expect(rp.getByTestId("toast")).toContainText("Postponed · waiting to sync");
+  await expect(panel(rp)).toHaveAttribute("data-order", codes[1]);
   expect(await serverStatus(admin, rid, codes[0])).toBe("Pending");
   await shot(rp, "04-uncertain");
-  await rp.unroute(STATUS_URL);
-  await failed.getByRole("button", { name: "Retry: mark Postponed" }).click();
-  await expect(rp.getByRole("status").filter({ hasText: `${codes[0]} saved as Postponed.` })).toBeVisible();
-  await expect(panel(rp)).toHaveAttribute("data-order", codes[1]);
 
-  // 2. Saved, but the answer is lost: the panel stays; the retry is recognised as already done.
+  // 2. Both this one and the next are saved, but the first answer to the next is lost.
+  await rp.unroute(STATUS_URL);
+  await synced();
+  await expect(rp.getByText("1 update saved")).toBeVisible();
   await rp.route(STATUS_URL, async (r) => { await r.fetch(); await r.abort("connectionreset"); });
   await unavailable(rp).click();
-  await expect(panel(rp).getByTestId("next-failed")).toBeVisible();
-  await expect(panel(rp)).toHaveAttribute("data-order", codes[1]);
-  expect(await serverStatus(admin, rid, codes[1])).toBe("Postponed");
+  await expect(panel(rp)).toHaveAttribute("data-order", codes[2]);
   const version = (await ordersOf(admin, rid))[codes[1]].version;
   await rp.unroute(STATUS_URL);
-  await panel(rp).getByRole("button", { name: "Retry: mark Postponed" }).click();
-  await expect(rp.getByText(`${codes[1]} was already Postponed; nothing changed.`)).toBeVisible();
+  await synced();
+  await expect(rp.locator("header")).toContainText("Online");
+  await expect(rp.locator("header")).not.toContainText("queued");
+  expect([await serverStatus(admin, rid, codes[0]), await serverStatus(admin, rid, codes[1])]).toEqual(["Postponed", "Postponed"]);
   expect((await ordersOf(admin, rid))[codes[1]].version).toBe(version);
-  await expect(panel(rp)).toHaveAttribute("data-order", codes[2]);
 
   // 3. The admin completes the next order meanwhile: refused, nothing overwritten, list reloaded.
   await edit(admin, rid, codes[2], { status: "Completed" });
   await unavailable(rp).click();
-  await expect(rp.getByRole("status").filter({ hasText: "Nothing was overwritten" })).toBeVisible();
+  await expect(rp.locator(`[data-testid=not-saved][data-order="${codes[2]}"]`)).toContainText("Not saved: Postponed");
   expect(await serverStatus(admin, rid, codes[2])).toBe("Completed");
   await expect(panel(rp)).toHaveAttribute("data-order", codes[3]);  // Completed is never next
   // That admin edit made the saved route out of date: the label says so.

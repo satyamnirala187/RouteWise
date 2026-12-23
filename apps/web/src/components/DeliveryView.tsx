@@ -9,16 +9,15 @@ import RouteCard from "./RouteCard";
 // The rider's own deliveries for one round. The first screen is one stop at a time: Navigate, then Call and Completed, then
 // Customer unavailable, with the full route folded at its end. Pending orders follow the rider's saved route; an out-of-date
 // route is shown as the saved order, never as a new one. Links are plain links the rider taps; the page owns the status
-// changes (one save at a time) and shows a change only once the server has confirmed it.
+// changes (one save at a time); a change the server has not confirmed yet is marked "Waiting to sync".
 
 /** Status actions, owned by the page (one save at a time). */
 export interface StatusActions {
   saving: { id: string; target: Status } | null;  // the one save in flight; every status button waits
   confirming: string | null;                       // order id awaiting "Yes, delivered"
-  failed: { id: string; target: Status; message: string } | null;  // save not confirmed (network); retry offered
+  waiting: Set<string>;                            // orders whose change is on the phone, not yet on the server (2B)
   change: (item: DeliveryItem, target: Status) => void;
   confirm: (id: string | null) => void;
-  retry: () => void;
   blocked?: boolean;  // 4D: the route is being recalculated or located; every status action waits
 }
 
@@ -71,7 +70,6 @@ function NextStop({ view, next, done, total, actions, onDone }: {
     return (
       <section data-testid="next-customer" className="mt-8">
         <h1 className={title} data-testid="next-empty">{next.count === 1 ? "1 order is" : `${next.count} orders are`} not in your route</h1>
-        {actions?.failed && <Failed actions={actions} testId="next-failed" />}
         {view.reroute && next.planned && <a href="#reroute" className={`${ink} mt-6`}>Recalculate my route</a>}
       </section>
     );
@@ -100,7 +98,6 @@ function NextStop({ view, next, done, total, actions, onDone }: {
       {others > 0 && <p className="mt-3 text-[17px] font-bold">{others} more {others === 1 ? "customer" : "customers"} at this stop</p>}
       {returning && <p className="mt-2"><StatusDot tone="amber">Postponed earlier</StatusDot></p>}
       {stale && <p className="mt-2" data-testid="next-stale"><StatusDot tone="amber">Route out of date</StatusDot></p>}
-      {actions?.failed?.id === item.id && <Failed actions={actions} testId="next-failed" />}
 
       <div className="mt-auto pt-8">
         {actions?.confirming === item.id ? (
@@ -140,16 +137,6 @@ function NextStop({ view, next, done, total, actions, onDone }: {
   );
 }
 
-function Failed({ actions, testId }: { actions: StatusActions; testId: string }) {
-  if (!actions.failed) return null;
-  return (
-    <div role="alert" className="mt-3" data-testid={testId}>
-      <StatusDot tone="red">{actions.failed.message}</StatusDot>
-      <button type="button" className={`${outlinePill} mt-2`} disabled={!!actions.saving || actions.blocked} onClick={actions.retry}>Retry: mark {actions.failed.target}</button>
-    </div>
-  );
-}
-
 /** Every order of the round in one folded list. A row opens to that order's details and actions. */
 function FullRoute({ view, next, done, total, actions }: { view: View; next: NextDelivery; done: number; total: number; actions?: StatusActions }) {
   const stale = !!view.plan?.out_of_date;
@@ -160,7 +147,7 @@ function FullRoute({ view, next, done, total, actions }: { view: View; next: Nex
         <Track className="mt-1.5 h-2.5" fill="bg-rw-ink" value={done} max={total} label="Stops completed" />
       </summary>
       <div className="mt-3 divide-y divide-rw-divider">
-        {done > 0 && <Rows id="completed" title="Completed" count={done}>{view.completed.map((o) => <OrderRow key={o.id} item={o} />)}</Rows>}
+        {done > 0 && <Rows id="completed" title="Completed" count={done}>{view.completed.map((o) => <OrderRow key={o.id} item={o} actions={actions} />)}</Rows>}
         <Rows id="sequence" title={stale ? "Pending deliveries — saved order (out of date)" : "Pending deliveries in route order"}
           count={view.sequence.reduce((n, s) => n + s.orders.length, 0)}>
           {view.sequence.map((stop, i) => <StopRow key={stop.seq} stop={stop} first={i === 0} stale={stale} actions={actions} />)}
@@ -234,7 +221,10 @@ function OrderRow({ item, stop, next = false, stale = false, actions, nav: stopN
       <details className="group">
         <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 py-2 text-[17px] [&::-webkit-details-marker]:hidden">
           {!inStop && <span className={seqText}>{stop !== undefined && <span data-testid="stop-number"><span className="sr-only">Stop </span>{stop}</span>}</span>}
-          <span className={`min-w-0 flex-1 truncate group-open:whitespace-normal ${next || nextCustomer ? "font-extrabold" : "font-bold"}`} data-testid="customer">{item.customer_name}</span>
+          <span className="min-w-0 flex-1">
+            <span className={`block truncate group-open:whitespace-normal ${next || nextCustomer ? "font-extrabold" : "font-bold"}`} data-testid="customer">{item.customer_name}</span>
+            {actions?.waiting.has(item.id) && <span className="block text-sm text-rw-muted" data-testid="waiting">Waiting to sync</span>}
+          </span>
           {done ? <StatusDot tone="green">Completed</StatusDot>
             : item.status === "Postponed" ? <StatusDot tone="amber">Postponed</StatusDot>
             : next ? <NextDot stale={stale} />
@@ -299,7 +289,6 @@ function StatusControls({ item, actions }: { item: DeliveryItem; actions: Status
           );
         })}
       </div>
-      {actions.failed?.id === item.id && <Failed actions={actions} testId="status-failed" />}
     </div>
   );
 }

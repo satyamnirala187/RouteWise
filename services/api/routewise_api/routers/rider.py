@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session as DBSession
 from ..config import Settings
 from ..deps import CurrentUser, get_db, get_now, get_settings, require_rider
 from ..locations import manual_pin
-from ..models import Assignment, DeliveryRound, Depot, Order, PlanningRun, RiderEndpoint, RoundRider, RoutePlan, RouteRevision
+from ..models import Assignment, DeliveryRound, Depot, Order, PlanningRun, RiderEndpoint, RoundRider, RoutePlan, RouteRevision, StatusOperation
 from ..orders import order_lock_options, set_status
 from .. import reroute as rr_mod
 from ..rider_routes import ORIGIN_LABELS, awaiting_recalculation, effective_route, revision_view
@@ -394,6 +394,7 @@ RIDER_TRANSITIONS = {("Pending", "Completed"), ("Pending", "Postponed"), ("Postp
 class StatusIn(BaseModel):
     status: Literal["Pending", "Postponed", "Completed"]
     expected_version: StrictInt  # the order version the rider was shown
+    op_id: uuid.UUID | None = None  # 2B: the phone's name for this change, the same each time it is sent
 
 
 def _status_conflict(code: str, message: str, order: Order | None = None) -> HTTPException:
@@ -401,6 +402,16 @@ def _status_conflict(code: str, message: str, order: Order | None = None) -> HTT
     if order is not None:  # only ever for the rider's own order
         detail |= {"current_status": order.status, "current_version": order.version}
     return HTTPException(status.HTTP_409_CONFLICT, detail)
+
+
+def _first_answer(db: DBSession, me: uuid.UUID, order_id: uuid.UUID, body: StatusIn) -> dict | None:
+    """The answer to a change that was already accepted, whatever happened to the order since; None if it is new."""
+    op = db.get(StatusOperation, (me, body.op_id)) if body.op_id is not None else None
+    if op is None:
+        return None
+    if (op.order_id, op.status) != (order_id, body.status):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {"code": "op_id_reused", "message": "This change id was used for another change."})
+    return {"changed": False, "version": op.version, "order": None, "view": None}
 
 
 @router.post("/orders/{order_id}/status")
@@ -418,21 +429,34 @@ def update_my_order_status(order_id: uuid.UUID, body: StatusIn, current: Current
     Repeats are harmless: if the order already has the requested status nothing is written and
     `changed` is false. Otherwise `expected_version` must equal the current version (409
     `order_changed` if not), so a stale request never overwrites newer rider or admin work and
-    never reopens a Completed order."""
+    never reopens a Completed order.
+
+    With an `op_id` (2B) a change that was already accepted returns its first answer, without order or view, even if the
+    order has changed or moved to another rider since: the rider's change was saved, and is not applied again."""
     me = current.rider.id
+    if (answer := _first_answer(db, me, order_id, body)) is not None:
+        return answer
     # Ownership first, without locks: another rider's order is indistinguishable from a missing one.
     if db.scalar(_own_orders(current).where(Order.id == order_id)) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Order not found")
     order = db.get(Order, order_id, **order_lock_options())
+    if (answer := _first_answer(db, me, order_id, body)) is not None:  # the same change, sent twice at once: the other one had the lock
+        return answer
     rnd = lock_round(db, order.round_id)
     owner = db.scalar(select(Assignment.rider_id).where(Assignment.order_id == order_id)
                       .execution_options(populate_existing=True))
     if owner != me:
         raise _status_conflict("order_reassigned", "This order is no longer assigned to you, so nothing was changed. "
                                                    "Your list has been refreshed.")
-    if order.status == body.status:
-        return {"changed": False, "order": _delivery_item(order, settings.service_area),
+    def accepted(changed: bool) -> dict:
+        if body.op_id is not None:
+            db.add(StatusOperation(rider_id=me, op_id=body.op_id, order_id=order_id, status=body.status, version=order.version, at=now))
+        db.flush()
+        return {"changed": changed, "version": order.version, "order": _delivery_item(order, settings.service_area),
                 "view": _delivery_view(db, me, rnd.id, settings)}
+
+    if order.status == body.status:
+        return accepted(False)
     if order.version != body.expected_version:
         raise _status_conflict("order_changed", "This order was changed since you loaded it (for example by your "
                                                 "admin). Nothing was overwritten; the latest status is shown.", order)
@@ -447,9 +471,7 @@ def update_my_order_status(order_id: uuid.UUID, body: StatusIn, current: Current
     order.updated_at = now
     # Delivery progress: in-flight solves become stale; the remaining saved route stays usable.
     bump_round_input(db, rnd.id, route=False)
-    db.flush()
-    return {"changed": True, "order": _delivery_item(order, settings.service_area),
-            "view": _delivery_view(db, me, rnd.id, settings)}
+    return accepted(True)
 
 
 # ------------------------------------------------------------------ own reroute (step 4B)
