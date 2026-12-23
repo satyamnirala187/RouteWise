@@ -4,7 +4,7 @@
 // so no device position is involved. Plans use the RECORDED real local-Valhalla DU matrices.
 import { expect, test } from "@playwright/test";
 import { Api, ensureDepots, expectNoHorizontalOverflow, gotoTool, hold, newPage, prepareRound, signIn, P, PRIVATE_STRINGS } from "./phase2-helpers";
-import { codesShown, newRound, plan, riderPage, shooter } from "./phase3-helpers";
+import { comeBack, codesShown, newRound, plan, riderPage, shooter } from "./phase3-helpers";
 
 test.afterEach(() => hold(false));
 
@@ -35,11 +35,11 @@ test("a rider's own revision drives their cards; the admin sees it noted beside 
   const revised = view.sequence.flatMap((s) => s.orders.map((o) => o.order_code));
   expect([...revised].sort()).toEqual([...routes.Asha].sort());
 
-  await rp.getByRole("button", { name: "Refresh" }).click();
+  await comeBack(rp);
   expect(await codesShown(rp.getByTestId("sequence"))).toEqual(revised);  // the cards follow the revision
   await expect(rp.getByTestId("next-customer")).toHaveAttribute("data-order", revised[0]);
-  await expect(rp.getByTestId("plan-out-of-date")).toHaveCount(0);
-  await expect(rp.getByTestId("plan-version")).toContainText("Plan version 1");  // the route summary card is unchanged
+  await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-stale", "false");
+  await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-plan", "1");
   expect(external).toEqual([]);
   await expectNoHorizontalOverflow(rp);
   await shot(rp, "01-rider-after-revision");
@@ -48,9 +48,9 @@ test("a rider's own revision drives their cards; the admin sees it noted beside 
   await signIn(ap, "admin_e2e");
   await gotoTool(ap, "Plan options", rid);
   const asha = ap.getByTestId("plan-route").filter({ hasText: "Asha" });
-  await expect(asha.getByTestId("rider-revision")).toContainText("Recalculated by the rider");
+  await expect(asha.getByTestId("rider-revision")).toContainText("Recalculated");
   await expect(asha.getByTestId("rider-revision")).toContainText("from their configured start");
-  await expect(asha.getByTestId("rider-revision")).toContainText("The admin's plan is unchanged");   // 4D: the note now also lists the current route
+  await expect(asha.getByTestId("rider-revision")).toContainText("Original plan");   // the plan as saved follows the rider's current route
   await expect(ap.getByTestId("plan-route").filter({ hasText: "Bilal" }).getByTestId("rider-revision")).toHaveCount(0);
   await expect(ap.getByTestId("out-of-date")).toHaveCount(0);
   const html = await ap.content();

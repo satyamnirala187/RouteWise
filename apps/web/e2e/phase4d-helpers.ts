@@ -105,7 +105,7 @@ export const riderApi = (user: string) => Api.login(user);
 
 // ---- locators (the section and its parts)
 export const section = (p: Page) => p.getByTestId("reroute");
-export const result = (p: Page) => p.getByTestId("reroute-result");
+export const result = (p: Page) => p.getByTestId("reroute-status");
 export const openChooser = async (p: Page) => { await p.getByTestId("reroute-open").click(); await expect(p.getByTestId("reroute-choices")).toBeVisible(); };
 
 /** Hold the rider's recalculation by delaying only the matrix step (the e2e hold seam); always release in afterEach. */

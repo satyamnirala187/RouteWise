@@ -7,7 +7,7 @@ import {
   Api, P, PRIVATE_STRINGS, ensureDepots, expectNoBrowserStorage, expectNoHorizontalOverflow, gotoRound, hold,
   newPage, prepareRound, signIn,
 } from "./phase2-helpers";
-import { codesShown, dirUrl, edit, newRound, orderCard, ordersOf, plan, riderPage, roundPicker, shooter, telUrl } from "./phase3-helpers";
+import { codesShown, comeBack, dirUrl, edit, newRound, orderCard, ordersOf, plan, riderPage, roundPicker, shooter, telUrl } from "./phase3-helpers";
 
 test.afterEach(() => hold(false));
 
@@ -34,12 +34,10 @@ test("a rider sees their own saved route in order, with customer details and saf
   const fresh = await ordersOf(admin, rid);
 
   const { rp, external } = await riderPage(browser, "p2_asha", rid);
-  await expect(rp.getByTestId("plan-version")).toContainText("Plan version 1");
-  await expect(rp.getByTestId("plan-version")).toContainText("Current");
-  await expect(rp.getByTestId("plan-out-of-date")).toHaveCount(0);
-  await expect(rp.getByTestId("route-ends")).toContainText("Office");
-  await expect(rp.getByTestId("route-ends")).toContainText("Home (your saved location)");
-  await expect(rp.getByTestId("route-distance")).toContainText("traffic-free estimate");
+  const shownPlan = rp.getByTestId("delivery-view");
+  await expect(shownPlan).toHaveAttribute("data-plan", "1");
+  await expect(shownPlan).toHaveAttribute("data-stale", "false");
+  await expect(rp.locator("body")).not.toContainText(/Plan version|My setup|\.xlsx/);   // no plan card, no setup card, no file name
 
   // Exactly Asha's stops, in the saved order, numbered, with the first marked Next.
   const seq = rp.getByTestId("sequence");
@@ -103,10 +101,8 @@ test("Postponed and Completed are separate, an out-of-date plan says so, and unu
   await admin.ok("POST", `/api/admin/orders/${m.id}/pin`, { version: m.version, lat: 28.4, lng: 77.2 });  // synthetic, south of the service area (28.55–28.83)
 
   const { rp, external } = await riderPage(browser, "p2_dev", rid);
-  const warn = rp.getByTestId("plan-out-of-date");
-  await expect(warn).toContainText("This route is out of date");
-  await expect(warn).toContainText("has not been re-optimized");
-  await expect(warn).toContainText("Ask your admin to optimize the round again.");
+  await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-stale", "true");
+  await expect(rp.getByTestId("next-stale")).toHaveText("Route out of date");
   await expect(rp.getByRole("heading", { name: /saved order \(out of date\)/ })).toBeVisible();
   const seq = rp.getByTestId("sequence");
   expect(await codesShown(seq)).toEqual(v1.slice(2));  // remaining Pending orders, saved order
@@ -125,24 +121,21 @@ test("Postponed and Completed are separate, an out-of-date plan says so, and unu
   await expectNoHorizontalOverflow(rp);
   await shot(rp, "02-out-of-date");
 
-  // The rider's own change: the warning says to confirm first; the planned ends are shown.
+  // The rider's own change on top of it.
   const destination = rp.locator(`[data-testid=destination-card][data-round="${rid}"]`);
   await destination.getByRole("button", { name: "Change destination" }).click();
   await destination.getByRole("radio", { name: /^Warehouse/ }).check();
-  await destination.getByRole("button", { name: "Save destination" }).click();
-  await expect(warn).toContainText("Confirm your setup above, then ask your admin to optimize the round again.");
-  await expect(rp.getByTestId("planned-ends")).toContainText("The saved route was planned from Warehouse to Office");
-  await destination.getByRole("button", { name: "Confirm this setup" }).click();
-  await expect(warn).toContainText("Ask your admin to optimize the round again.");
+  await destination.getByRole("button", { name: "Confirm destination" }).click();
+  await expect(destination.getByRole("button")).toHaveText(["Change destination"]);
+  await expect(rp.getByTestId("reroute-status")).toHaveText("Waiting for a new plan");
 
   // The admin fixes the pin and re-plans: version 2 replaces version 1, which is never shown.
   const m2 = (await ordersOf(admin, rid))[moved];
   await admin.ok("POST", `/api/admin/orders/${m2.id}/pin`, { version: m2.version, lat: P.gtb_nagar.lat, lng: P.gtb_nagar.lng });
   const v2 = (await plan(admin, rid)).Dev;
-  await rp.getByRole("button", { name: "Refresh" }).click();
-  await expect(rp.getByTestId("plan-version")).toContainText("Plan version 2");
-  await expect(rp.getByTestId("plan-status")).toContainText("It replaces version 1, which is superseded and not used.");
-  await expect(rp.getByTestId("plan-out-of-date")).toHaveCount(0);
+  await comeBack(rp);
+  await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-plan", "2");
+  await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-stale", "false");
   await expect(seq.getByTestId("next-badge")).toHaveText("Next");
   expect(await codesShown(seq)).toEqual(v2);
   await expect(orderCard(rp, moved).getByTestId("navigate-link")).toHaveAttribute("href", dirUrl(P.gtb_nagar.lat, P.gtb_nagar.lng));
@@ -166,8 +159,8 @@ test("empty states: no rounds, no plan yet, and no deliveries", async ({ browser
   const rid = await newRound(admin);
   await prepareRound(admin, rid, [{ user: "p2_chitra", vehicle: "scooter", capacity: 8, start: "office", kind: "last_stop" }], { confirm: false });
   const { rp } = await riderPage(browser, "p2_chitra", rid);
-  await expect(rp.getByTestId("no-plan")).toContainText("No route has been planned for this round yet");
-  await expect(rp.getByTestId("no-deliveries")).toBeVisible();
+  await expect(rp.getByTestId("no-deliveries")).toHaveText("No route yet");
+  await expect(rp.locator("body")).not.toContainText(/No route has been planned/);
   await expect(rp.getByTestId("rider-order")).toHaveCount(0);
   await expect(rp.locator(`[data-testid=destination-card][data-round="${rid}"]`)).toBeVisible();  // 2C card kept
   await shot(rp, "05-no-plan");
@@ -192,8 +185,9 @@ test("riders cannot reach another rider's round, orders or private points by cha
   // A round id that is not Asha's in the URL: the page does not show it.
   await gotoRound(rp, "/rider", bilalOnly);
   await expect(rp.getByTestId("delivery-view")).toBeVisible();
-  await expect(roundPicker(rp)).not.toHaveValue(bilalOnly);
   await expect(rp.getByTestId("delivery-view")).not.toHaveAttribute("data-round", bilalOnly);
+  await gotoRound(rp, "/rider", shared);
+  await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-round", shared);
   const html = await rp.content();
   for (const code of [...routes.Bilal, ...bilalOnlyCodes]) expect(html).not.toContain(code);
   // Customer names repeat across imported rounds ("P2 Customer 1…8"), so names are checked
@@ -235,7 +229,7 @@ test("switching rounds never shows a late response for another round; session ex
   let release!: () => void;
   const gate = new Promise<void>((r) => { release = r; });
   await rp.route(`**/api/rider/rounds/${a}/deliveries`, async (r) => { await gate; await r.continue().catch(() => undefined); });
-  await rp.getByRole("button", { name: "Refresh" }).click();
+  await comeBack(rp);
   await roundPicker(rp).selectOption(b);
   await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-round", b);
   release();
@@ -250,7 +244,7 @@ test("switching rounds never shows a late response for another round; session ex
   // Session ends on the server: the next load goes back to sign-in and shows no deliveries.
   const me = await Api.of(rp);
   expect((await me.send("POST", "/api/auth/logout")).status()).toBe(200);
-  await rp.getByRole("button", { name: "Refresh" }).click();
+  await comeBack(rp);
   await expect(rp).toHaveURL(/\/login$/, { timeout: 15_000 });
   await expect(rp.getByTestId("rider-order")).toHaveCount(0);
   await rp.context().close();

@@ -86,7 +86,7 @@ export class ShellServer {
 }
 
 export const controlled = (page: Page) => page.evaluate(() => !!navigator.serviceWorker.controller);
-export const connectScreen = (page: Page) => page.getByRole("heading", { name: "Connect to load your deliveries" });
+export const connectScreen = (page: Page) => page.getByRole("heading", { name: "No connection" });
 
 /** First visit online: the worker installs, activates and takes control of the page. */
 export async function install(page: Page, origin: string, route = "/login") {

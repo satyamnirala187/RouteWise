@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
@@ -18,7 +18,7 @@ const stub = (impl: (url: string, init?: RequestInit) => Promise<Response>) => {
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => { calls.push(url); return impl(url, init); });
 };
 const mount = () => render(<MemoryRouter initialEntries={["/rider"]}><App /></MemoryRouter>);
-const connectScreen = () => screen.findByRole("heading", { name: "Connect to load your deliveries" });
+const connectScreen = () => screen.findByRole("heading", { name: "No connection" });
 const notSignedOutShown = () => expect(screen.queryByRole("button", { name: "Log in" })).toBeNull();
 
 describe("starting the app", () => {
@@ -34,12 +34,10 @@ describe("starting the app", () => {
     ["a server error", () => json(500, { detail: "boom" })],
     ["a bad gateway page that is not JSON", () => Promise.resolve(new Response("<html>502</html>", { status: 200 }))],
     ["a 503 while the server restarts", () => json(503, { detail: "unavailable" })],
-  ])("shows 'Connect to load your deliveries' for %s, and does not treat it as a sign-out", async (_name, answer) => {
+  ])("shows 'No connection' for %s, and does not treat it as a sign-out", async (_name, answer) => {
     stub(answer);
     mount();
     await connectScreen();
-    expect(screen.getByText(/You have not been signed out/)).toBeTruthy();
-    expect(screen.getByText(/not saved on this device/)).toBeTruthy();   // no claim that deliveries are available offline
     notSignedOutShown();
     expect(calls).toEqual(["/api/auth/session"]);   // nothing else was asked, in particular no logout
   });
@@ -70,7 +68,7 @@ describe("starting the app", () => {
     stub(() => (n++ === 0 ? Promise.reject(new TypeError("Failed to fetch")) : json(401, { detail: "Not signed in" })));
     mount();
     await connectScreen();
-    act(() => { window.dispatchEvent(new Event("online")); });
+    await waitFor(() => { window.dispatchEvent(new Event("online")); expect(calls.length).toBeGreaterThan(1); });   // the page may listen a moment after it is drawn
     expect(await screen.findByRole("button", { name: "Log in" })).toBeTruthy();
   });
 });
@@ -78,9 +76,9 @@ describe("starting the app", () => {
 describe("a rider's saved route", () => {
   const item = (n: number) => ({ id: `o${n}`, order_code: `RW-${n}`, customer_name: `Customer ${n}`, product: "Lamp", contact: "9876543210", instructions: null,
     status: "Pending", version: 1, location: { lat: 28.69, lng: 77.21 }, location_issue: null });
-  const round = (id: string, n: number) => ({ round_id: id, round_name: `Round ${id}`, participating: true, setup: null, plan: null, reroute: null,
+  const round = (id: string, n: number) => ({ round_id: id, round_name: `Round ${id}`, created_at: "2026-12-23T16:46:00Z", participating: true, setup: null, plan: null, reroute: null,
     sequence: [{ seq: 1, orders: [item(n)], customers: 1, shared: false, location: { lat: 28.69, lng: 77.21 }, location_issue: null }], unsequenced: [], postponed: [], completed: [] });
-  const saved = (at: number) => ({ username: "asha", rider_name: "Asha", saved_at: at, rounds: [round("r1", 1), round("r2", 2)] }) as unknown as SavedRoute;
+  const saved = (at: number) => ({ username: "asha", rider_name: "Asha", saved_at: at, rounds: [round("r2", 2), round("r1", 1)] }) as unknown as SavedRoute;
   const offline = () => Promise.reject(new TypeError("Failed to fetch"));
 
   it("opens without a connection, with its time, and keeps a status change on the phone", async () => {
@@ -113,12 +111,11 @@ describe("a rider's saved route", () => {
     stub(() => answer());
     mount();
     await screen.findByTestId("next-name");
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Refresh" })); });
-    expect(calls).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
+    await waitFor(() => { document.dispatchEvent(new Event("visibilitychange")); expect(calls.length).toBeGreaterThan(1); });
     expect(screen.getByTestId("next-name")).toBeTruthy();
     answer = () => json(401, { detail: "Session expired; sign in again" });
-    act(() => { window.dispatchEvent(new Event("online")); });
-    expect(await screen.findByRole("button", { name: "Log in" })).toBeTruthy();
+    await waitFor(() => { window.dispatchEvent(new Event("online")); expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy(); });
     expect(screen.queryByTestId("next-name")).toBeNull();
   });
 

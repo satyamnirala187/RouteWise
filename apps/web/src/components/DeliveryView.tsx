@@ -2,9 +2,7 @@ import type { ReactNode } from "react";
 import { type DeliveryItem, type DeliveryView as View, type Status } from "../api";
 import { directionsLink, telLink } from "../links";
 import { nextDelivery, type NextDelivery } from "../next";
-import { maskPhone } from "../pages/PreparePage";
 import { blackPill, outlinePill, StatusDot, Track } from "../ui/primitives";
-import RouteCard from "./RouteCard";
 
 // The rider's own deliveries for one round. The first screen is one stop at a time: Navigate, then Call and Completed, then
 // Customer unavailable, with the full route folded at its end. Pending orders follow the rider's saved route; an out-of-date
@@ -34,7 +32,7 @@ export default function DeliveryView({ view, actions, notices, rerouteSlot, onDo
   const done = view.completed.length;
   const total = pending + view.postponed.length + done;
   return (
-    <div data-testid="delivery-view" data-round={view.round_id}>
+    <div data-testid="delivery-view" data-round={view.round_id} data-plan={view.plan?.version} data-revision={view.plan?.rider_route?.revision?.number ?? 0} data-stale={!!view.plan?.out_of_date}>
       {/* The first screen fills the phone (less the header, and the update banner while there is one), so the actions sit in thumb reach. */}
       <div className={`flex flex-col ${total > 0 ? "min-h-[calc(100dvh-42px-var(--rw-banner,0px))] pb-6" : ""}`}>
         {notices}
@@ -45,7 +43,6 @@ export default function DeliveryView({ view, actions, notices, rerouteSlot, onDo
       </div>
       <div className="space-y-4">
         {rerouteSlot}
-        <RouteCard view={view} />
       </div>
     </div>
   );
@@ -84,7 +81,6 @@ function NextStop({ view, next, done, total, actions, onDone }: {
   const call = telLink(item.contact);
   const busy = !!actions?.saving || !!actions?.blocked;
   const saving = actions?.saving?.id === item.id ? actions.saving.target : null;
-  const phone = maskPhone(item.contact) ?? item.contact;
   return (
     <section aria-labelledby="stop-name" data-testid="next-customer" data-order={item.order_code} className="flex flex-1 flex-col">
       <p className="mt-8 text-[13px] font-extrabold uppercase tracking-[0.14em] text-rw-tealdark" data-testid="next-customer-label">
@@ -93,15 +89,14 @@ function NextStop({ view, next, done, total, actions, onDone }: {
       <h1 id="stop-name" data-testid="next-name" className="mt-3 text-[38px] font-extrabold leading-[1.05] tracking-[-0.035em] [overflow-wrap:anywhere]">{item.customer_name}</h1>
       <p className="mt-4 text-xl font-extrabold [overflow-wrap:anywhere]">{item.product}</p>
       <p className="mt-1 text-[17px] text-rw-muted" data-testid="next-code">{item.order_code}</p>
-      {phone && <p className="mt-1 text-base text-rw-muted">Phone {phone}</p>}
       {item.instructions && <p className="mt-3 text-[17px] font-bold [overflow-wrap:anywhere]" data-testid="next-instructions">{item.instructions}</p>}
-      {others > 0 && <p className="mt-3 text-[17px] font-bold">{others} more {others === 1 ? "customer" : "customers"} at this stop</p>}
+      {others > 0 && <p data-testid="next-others" className="mt-4 rounded-[13px] border-2 border-rw-ink bg-rw-yellow px-4 py-3 text-xl font-extrabold tracking-[-0.02em]">+{others} more {others === 1 ? "customer" : "customers"} at this stop</p>}
       {returning && <p className="mt-2"><StatusDot tone="amber">Postponed earlier</StatusDot></p>}
       {stale && <p className="mt-2" data-testid="next-stale"><StatusDot tone="amber">Route out of date</StatusDot></p>}
 
       <div className="mt-auto pt-8">
         {actions?.confirming === item.id ? (
-          <div data-testid="next-confirm">
+          <div data-testid="next-confirm" data-hold>
             <p id="delivered-question" className="mb-3 text-center text-[17px] font-bold">Delivered? You cannot undo this.</p>
             {/* Cancel takes the place of Completed, so a double tap cannot confirm by accident. */}
             <button type="button" className={`${big} ${teal} min-h-[58px] w-full text-xl`} disabled={busy} aria-busy={saving !== null}
@@ -128,7 +123,7 @@ function NextStop({ view, next, done, total, actions, onDone }: {
         {actions && (
           <button type="button" data-testid="next-unavailable" disabled={busy || returning} aria-busy={saving === "Postponed"}
             aria-label={`Customer unavailable: postpone ${item.order_code}`} onClick={() => actions.change(item, "Postponed")}
-            className="mt-2 flex min-h-14 w-full items-center justify-center text-[17px] font-bold text-rw-muted disabled:opacity-40">
+            className="mx-auto mt-4 flex min-h-11 items-center justify-center rounded-full border-2 border-rw-ink bg-rw-paper px-5 text-base font-bold text-rw-ink disabled:opacity-40">
             {saving === "Postponed" ? "Saving…" : "Customer unavailable"}
           </button>
         )}
@@ -183,7 +178,7 @@ function StopRow({ stop, first, stale, actions }: { stop: View["sequence"][numbe
   const nav = directionsLink(stop.location, stop.location_issue);
   const data = { "data-testid": "rider-stop", "data-stop": stop.seq, "data-customers": stop.orders.length, "data-shared": stop.shared };
   if (stop.orders.length === 1) {
-    return <li {...data}><ol><OrderRow item={stop.orders[0]} stop={stop.seq} next={first} stale={stale} actions={actions} nav={nav} sharedNote={stop.shared} /></ol></li>;
+    return <li {...data}><ol><OrderRow item={stop.orders[0]} stop={stop.seq} next={first} stale={stale} actions={actions} nav={nav} /></ol></li>;
   }
   return (
     <li {...data}>
@@ -205,12 +200,11 @@ function StopRow({ stop, first, stale, actions }: { stop: View["sequence"][numbe
   );
 }
 
-function OrderRow({ item, stop, next = false, stale = false, actions, nav: stopNav, inStop = false, nextCustomer = false, sharedNote = false, unplaced = false }: {
+function OrderRow({ item, stop, next = false, stale = false, actions, nav: stopNav, inStop = false, nextCustomer = false, unplaced = false }: {
   item: DeliveryItem; stop?: number; next?: boolean; stale?: boolean; actions?: StatusActions;
   nav?: ReturnType<typeof directionsLink>;   // the stop's Navigate link (a one-customer stop); otherwise the order's own pin
   inStop?: boolean;                          // a customer inside a multi-customer stop: the stop carries Navigate and the number
   nextCustomer?: boolean;                    // the customer the first screen shows (priority customers lead a group)
-  sharedNote?: boolean;                      // a shared location whose other customers are not Pending now
   unplaced?: boolean;                        // Pending, but without a position in the saved route
 }) {
   const call = telLink(item.contact);
@@ -237,7 +231,6 @@ function OrderRow({ item, stop, next = false, stale = false, actions, nav: stopN
           <p data-testid="order-code">{item.order_code}</p>
           <p data-testid="contact">Contact: {item.contact || "—"}</p>
           {item.instructions && <p data-testid="instructions">Delivery instructions: {item.instructions}</p>}
-          {sharedNote && <p data-testid="shared-note">Shared location: your other customers here are not Pending now</p>}
           {!done && (
             <div className="grid grid-cols-2 gap-2 pt-2">
               {!inStop && (nav.href
@@ -268,7 +261,7 @@ function StatusControls({ item, actions }: { item: DeliveryItem; actions: Status
   if (item.status === "Completed") return null;
   if (actions.confirming === item.id && item.status === "Pending") {
     return (
-      <div className="pt-2" data-testid="confirm-delivered">
+      <div className="pt-2" data-testid="confirm-delivered" data-hold>
         <p className="font-bold text-rw-ink">Delivered? You cannot undo this.</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <button type="button" className={`${outlinePill} border-rw-tealdark/40 bg-rw-teal`} disabled={busy} aria-busy={mine}

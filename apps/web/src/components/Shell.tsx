@@ -18,7 +18,6 @@ export default function Shell({ session, onSignOut, status, queued = 0, onSync, 
           <button type="button" onClick={() => (queued > 0 ? setLeaving(true) : onSignOut())} className={quietButton}>Log out</button>
         </footer>
         <Sheet open={leaving} onClose={() => setLeaving(false)} title={queued === 1 ? "1 update not sent" : `${queued} updates not sent`} variant="sheet">
-          <p className="mt-3 text-rw-muted">Not sent until you log in on this phone again.</p>
           <div className="mt-5 grid gap-2">
             <button type="button" className={`${blackPill} min-h-12`} onClick={() => { setLeaving(false); onSync?.(); }}>Sync now</button>
             <button type="button" className={outlinePill} onClick={onSignOut}>Log out</button>

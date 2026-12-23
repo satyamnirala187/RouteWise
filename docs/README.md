@@ -18,7 +18,8 @@ Copied on 12 October 2026 from the RouteWise development package. The copies are
 ## Phase 5
 
 - [Step 2A report](phase5/step2a/REPORT.md): the rider's saved route, readable without a connection
-- [Step 2B report](phase5/step2b/REPORT.md): status changes without a connection, queued and sent once (awaiting owner review)
+- [Step 2B report](phase5/step2b/REPORT.md): status changes without a connection, queued and sent once
+- [UI cleanup before hosting](phase5/ui-cleanup/REPORT.md): shorter rider and admin screens (awaiting owner review)
 - [Step 5A-1 report](phase5/STEP-5A1-REPORT.md): the offline app shell: a service worker that caches only the public shell (HTML, hashed JS/CSS, manifest, icons), opens the app and deep links without a connection, and shows "Connect to load your deliveries" when the server cannot be reached (not a sign-out). **Deliveries are not available offline** (5A-2). Verified in Chromium against the built app served by FastAPI with a really stopped server; **not** checked on a phone. Implemented and awaiting review; nothing deployed
 
 ## Phase 4 (accepted 28 Oct 2026 for local development)

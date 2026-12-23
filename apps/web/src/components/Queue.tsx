@@ -1,6 +1,6 @@
 import type { DeliveryItem, DeliveryView, Status } from "../api";
 import type { Change } from "../offline/queue";
-import { outlinePill, StatusDot } from "../ui/primitives";
+import { inputClass, outlinePill, StatusDot } from "../ui/primitives";
 
 /** " · 2 queued", or nothing. */
 export const queuedText = (n: number) => (n > 0 ? ` · ${n} queued` : "");
@@ -18,6 +18,16 @@ export function Toast({ toast }: { toast: ToastText }) {
   );
 }
 export const waitingToast = (item: DeliveryItem, target: Status): ToastText => ({ saved: `${item.order_code} waiting to sync as ${target}.`, shown: `${target} · waiting to sync` });
+
+/** Which round, shown only while a rider has two or more unfinished ones. A round is named by when it was made. */
+export function RoundSelect({ rounds, value, onChange }: { rounds: { id: string; created_at: string; left: number }[]; value: string | null; onChange: (id: string) => void }) {
+  const made = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return (
+    <select aria-label="Round" className={`${inputClass} mb-2`} value={value ?? ""} onChange={(e) => { e.target.blur(); onChange(e.target.value); }}>
+      {rounds.map((r) => <option key={r.id} value={r.id}>{made(r.created_at)} · {r.left > 0 ? `${r.left} left` : "no route yet"}</option>)}
+    </select>
+  );
+}
 
 /** Changes the server refused, until the rider retries or dismisses them. The orders themselves show the server's status. */
 export function NotSaved({ refused, view, onRetry, onDismiss }: {

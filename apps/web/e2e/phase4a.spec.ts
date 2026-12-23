@@ -6,7 +6,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import {
   Api, P, ensureDepots, expectNoBrowserStorage, expectNoHorizontalOverflow, hold, newPage, prepareRound, signIn,
 } from "./phase2-helpers";
-import { edit, newRound, orderCard, ordersOf, plan, riderPage, roundPicker, shooter, telUrl } from "./phase3-helpers";
+import { comeBack, edit, newRound, orderCard, ordersOf, plan, riderPage, roundPicker, shooter, telUrl } from "./phase3-helpers";
 
 test.afterEach(() => hold(false));
 
@@ -60,10 +60,7 @@ test("the panel shows the first saved stop's customer with the exact call target
   await expect(unavailable(rp)).toHaveAccessibleName(`Customer unavailable: postpone ${codes[0]}`);
   await expect(orderCard(rp, codes[0]).getByTestId("next-badge")).toHaveText("Next");  // same order as the cards
 
-  // Above the route summary, which is still the 3A/3B card.
-  const [p, route] = [await next.boundingBox(), await rp.getByTestId("plan-status").boundingBox()];
-  expect(p!.y + p!.height).toBeLessThanOrEqual(route!.y);
-  for (const id of ["plan-version", "route-ends", "route-distance"]) await expect(rp.getByTestId("plan-status").getByTestId(id)).toBeVisible();
+  await expect(next).not.toContainText(/Phone/);   // Call opens the dialler; the number is not on the first screen
 
   // A tap on Call (dialer suppressed by the test) sends nothing and changes nothing.
   const mutations: string[] = [];
@@ -150,16 +147,19 @@ test("without an answer the panel moves on and the change waits; a conflict over
   await rp.unroute(STATUS_URL);
   await synced();
   await expect(rp.getByText("1 update saved")).toBeVisible();
-  await rp.route(STATUS_URL, async (r) => { await r.fetch(); await r.abort("connectionreset"); });
+  let lose = true;
+  await rp.route(STATUS_URL, async (r) => { if (!lose) return r.continue(); await r.fetch(); await r.abort("connectionreset"); });
   await unavailable(rp).click();
   await expect(panel(rp)).toHaveAttribute("data-order", codes[2]);
   const version = (await ordersOf(admin, rid))[codes[1]].version;
-  await rp.unroute(STATUS_URL);
+  lose = false;
   await synced();
   await expect(rp.locator("header")).toContainText("Online");
   await expect(rp.locator("header")).not.toContainText("queued");
   expect([await serverStatus(admin, rid, codes[0]), await serverStatus(admin, rid, codes[1])]).toEqual(["Postponed", "Postponed"]);
   expect((await ordersOf(admin, rid))[codes[1]].version).toBe(version);
+
+  await rp.unroute(STATUS_URL);
 
   // 3. The admin completes the next order meanwhile: refused, nothing overwritten, list reloaded.
   await edit(admin, rid, codes[2], { status: "Completed" });
@@ -188,8 +188,8 @@ test("empty states: Postponed only, all completed, and Pending orders outside th
   await plan(admin, rid);
   await riderStatus(me, admin, rid, codes.at(-1)!, "Completed");
   await riderStatus(me, admin, rid, codes[0], "Pending");
-  await rp.getByRole("button", { name: "Refresh" }).click();
-  await expect(rp.getByTestId("plan-version")).toContainText("Plan version 2");
+  await comeBack(rp);
+  await expect(rp.getByTestId("delivery-view")).toHaveAttribute("data-plan", "2");
   await expect(panel(rp).getByTestId("next-empty")).toContainText("1 order is not in your route");
   await expect(panel(rp).getByTestId("next-call")).toHaveCount(0);
   await expect(panel(rp).getByTestId("next-unavailable")).toHaveCount(0);
@@ -197,7 +197,7 @@ test("empty states: Postponed only, all completed, and Pending orders outside th
   await shot(rp, "06-not-in-route");
 
   await riderStatus(me, admin, rid, codes[0], "Postponed");
-  await rp.getByRole("button", { name: "Refresh" }).click();
+  await comeBack(rp);
   // Nothing Pending: the screen returns to a Postponed customer. Completing it goes through Pending on the server, in one tap plus its confirmation.
   const back = [...codes.slice(0, -1)].sort()[0];
   await expect(panel(rp)).toHaveAttribute("data-order", back);
@@ -214,7 +214,7 @@ test("empty states: Postponed only, all completed, and Pending orders outside th
     await riderStatus(me, admin, rid, code, "Pending");
     await riderStatus(me, admin, rid, code, "Completed");
   }
-  await rp.getByRole("button", { name: "Refresh" }).click();
+  await comeBack(rp);
   await expect(panel(rp)).toContainText("Route complete");
   await expect(panel(rp).getByTestId("delivered")).toHaveText(`${codes.length} / ${codes.length} delivered`);
   await expectNoHorizontalOverflow(rp);
@@ -271,7 +271,7 @@ test("the panel shows only the selected round's own next customer; a late answer
   let release!: () => void;
   const held = new Promise<void>((r) => { release = r; });
   await rp.route(`**/api/rider/rounds/${a.rid}/deliveries`, async (r) => { await held; await r.continue().catch(() => undefined); });
-  await rp.getByRole("button", { name: "Refresh" }).click();
+  await comeBack(rp);
   await roundPicker(rp).selectOption(b.rid);
   await expect(panel(rp)).toHaveAttribute("data-order", b.codes[0]);
   release();

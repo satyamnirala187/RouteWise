@@ -32,12 +32,10 @@ export default function PlanView({ plan, title, orders }: { plan: Plan; title: s
         </p>
       </div>
 
-      {plan.out_of_date && <Notice tone="amber" testId="out-of-date" title="Plan out of date">Riders keep their assignments until you optimize again.</Notice>}
-      {plan.progress_since_plan && <Notice tone="blue" testId="progress-since-plan" title="Deliveries updated since this plan">The totals below are as planned, not what is left.</Notice>}
+      {plan.out_of_date && <Notice tone="amber" testId="out-of-date" title="Plan out of date" />}
+      {plan.progress_since_plan && <Notice tone="blue" testId="progress-since-plan" title="Deliveries updated since this plan" />}
       {plan.is_current && plan.unplanned_pending?.length > 0 && (
-        <Notice tone="amber" testId="unplanned-pending" title={`${plan.unplanned_pending.length} Pending order(s) are not in this plan's routes: ${plan.unplanned_pending.join(", ")}`}>
-          Optimize again to place them.
-        </Notice>
+        <Notice tone="amber" testId="unplanned-pending" title={`${plan.unplanned_pending.length} Pending order(s) are not in this plan's routes: ${plan.unplanned_pending.join(", ")}`} />
       )}
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -67,7 +65,7 @@ export default function PlanView({ plan, title, orders }: { plan: Plan; title: s
         </Notice>
       )}
       {((s.completed_without_owner?.length ?? 0) > 0 || (s.completed_owner_not_participating?.length ?? 0) > 0) && (
-        <p className="text-sm text-rw-muted">Completed orders kept as history without a route: {[...(s.completed_without_owner ?? []), ...(s.completed_owner_not_participating ?? [])].join(", ")}.</p>
+        <p className="text-sm text-rw-muted">Completed without a route: {[...(s.completed_without_owner ?? []), ...(s.completed_owner_not_participating ?? [])].join(", ")}.</p>
       )}
 
       <ol className="grid gap-4 lg:grid-cols-2" aria-label="Routes">
@@ -79,16 +77,13 @@ export default function PlanView({ plan, title, orders }: { plan: Plan; title: s
             </div>
             <p className="mt-1"><b data-testid="route-distance">{km(r.road_distance_m)}</b> · {trafficFree(r.road_duration_s)}</p>
             {r.rider_route?.awaiting_recalculation && (
-              <p className="mt-1" data-testid="rider-awaiting-recalculation"><StatusDot tone="amber">Destination changed: route awaits recalculation</StatusDot></p>
+              <p className="mt-1" data-testid="rider-awaiting-recalculation"><StatusDot tone="amber">Destination changed</StatusDot></p>
             )}
             {r.rider_route?.revision && (
               <div className="mt-2 border-t-2 border-rw-divider pt-2 text-sm" data-testid="rider-revision">
                 <p>
-                  Recalculated by the rider at {new Date(r.rider_route.revision.created_at).toLocaleTimeString()} from {ORIGIN_TEXT[r.rider_route.revision.origin_kind]}
-                  {r.rider_route.revision.origin_order_code ? ` (${r.rider_route.revision.origin_order_code})` : ""}.{" "}
-                  Their current route has {r.rider_route.stops.length} {r.rider_route.stops.length === 1 ? "stop" : "stops"} and ends at{" "}
-                  {r.rider_route.open_route ? "their last stop" : destinationLabel(r.rider_route.destination)}. Planned total for that revision:{" "}
-                  {km(r.rider_route.road_distance_m)}, {trafficFree(r.rider_route.road_duration_s)}, not the distance left.
+                  Recalculated {new Date(r.rider_route.revision.created_at).toLocaleTimeString()} from {ORIGIN_TEXT[r.rider_route.revision.origin_kind]}
+                  {r.rider_route.revision.origin_order_code ? ` (${r.rider_route.revision.origin_order_code})` : ""} · ends at {destinationLabel(r.rider_route.destination)} · {km(r.rider_route.road_distance_m)}
                 </p>
                 <ol className="mt-2 space-y-0.5" aria-label={`${r.rider ?? "Rider"}'s current route`}>
                   {r.rider_route.stops.map((stop) => (
@@ -101,7 +96,7 @@ export default function PlanView({ plan, title, orders }: { plan: Plan; title: s
                     </li>
                   ))}
                 </ol>
-                <p className="mt-2 text-xs text-rw-muted">The list below is the plan as the optimizer saved it, before this rider's recalculation. The admin's plan is unchanged.</p>
+                <p className="mt-3 font-bold">Original plan</p>
               </div>
             )}
             <ol className="mt-3 space-y-1 text-sm">
@@ -118,13 +113,12 @@ export default function PlanView({ plan, title, orders }: { plan: Plan; title: s
                 </li>
               ))}
               <li className="text-rw-muted" data-testid="route-end">
-                End: {r.open_route ? "Last stop — the route ends at the final delivery (open route; no return leg counted)" : destinationLabel(r.destination)}
+                End: {destinationLabel(r.destination)}
               </li>
             </ol>
             {r.stops.length === 0 && (
               <p className="mt-2 text-sm text-rw-muted" data-testid="idle-route">
-                No Pending orders for this rider in this plan.
-                {r.road_distance_m > 0 && " The distance shown is the road trip from their start to their destination."}
+                No orders
               </p>
             )}
             {(r.postponed.length > 0 || r.completed.length > 0) && (

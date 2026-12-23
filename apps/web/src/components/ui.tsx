@@ -19,19 +19,22 @@ export function Message({ note, onReload, reloadLabel = "Reload the latest versi
 export const CONFIRMATION_LABEL: Record<ConfirmationState, string> = {
   confirmed: "Confirmed",
   not_confirmed: "Not confirmed",
-  outdated: "Outdated — must confirm again",
+  outdated: "Confirm again",
 };
 
 export function ConfirmationStatus({ state }: { state: ConfirmationState }) {
   return <span data-testid="confirmation"><StatusDot tone={state === "confirmed" ? "green" : "amber"}>{CONFIRMATION_LABEL[state]}</StatusDot></span>;
 }
 
+/** "Destination: Not chosen yet" and "Not confirmed" already say it: a missing destination gets no line of its own. */
+export const besidesDestination = (i: { code: string }) => i.code !== "destination_missing";
+
 /** Admin-side destination label: Home and Custom are named, never located. */
 export function destinationLabel(kind: DestinationKind | null | undefined): string {
   if (!kind) return "Not chosen yet";
   if (kind === "home") return "Home (private)";
   if (kind === "custom") return "Custom (private)";
-  if (kind === "last_stop") return "Last stop (route ends at the final delivery)";
+  if (kind === "last_stop") return "Last stop";
   return KIND_LABEL[kind];
 }
 
@@ -54,5 +57,3 @@ export function parseCoords(text: string): [number, number] | null {
   const lat = Number(m[1]), lng = Number(m[2]);
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? [lat, lng] : null;
 }
-
-export const COORD_HELP = "Latitude, longitude in decimal degrees, inside DU North Campus — for example 28.6951, 77.2147. Copy them from a dropped pin in Google Maps.";

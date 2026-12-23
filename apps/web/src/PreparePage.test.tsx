@@ -169,7 +169,7 @@ describe("Make plan and Issue routes", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Make plan" }));
     expect((await screen.findByTestId("far-pins")).textContent).toContain("Customer 2241 m");
     expect(screen.queryByTestId("plan-problem")).toBeNull();
-    const anyway = screen.getByRole("button", { name: "Plan anyway" });
+    const anyway = await screen.findByRole("button", { name: "Plan anyway" });
     await waitFor(() => { fireEvent.click(anyway); expect(sent).toHaveLength(2); });
     expect(sent[1].body).toEqual({ confirmed_far_pins: [{ id: "o2", version: 1 }] });
     expect(await screen.findByRole("button", { name: "Planning…" })).toBeTruthy();

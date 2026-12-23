@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, type DeliveryView } from "./api";
 import {
-  awaitingText, describeRefusal, describeRun, expectedOf, locationSupport, originBody, PositionError, readCurrentPosition,
+  describeRefusal, describeRun, expectedOf, locationSupport, originBody, PositionError, readCurrentPosition,
   type GpsLimits, type RunSummary,
 } from "./reroute";
 
@@ -119,12 +119,12 @@ describe("refusals and run outcomes", () => {
   it("follows an existing run instead of starting another", () => {
     expect(describeRefusal(refused(409, "REROUTE_IN_PROGRESS", ["run-1"]))).toMatchObject({ followRun: "run-1", retry: false });
   });
-  it("says busy, bad position and changed-state refusals differently and always says the route is unchanged", () => {
+  it("says busy, bad position and changed-state refusals differently", () => {
     expect(describeRefusal(refused(503, "PLANNING_BUSY"))).toMatchObject({ retry: true, reload: false });
-    expect(describeRefusal(refused(422, "POSITION_UNUSABLE"))).toMatchObject({ retry: true, text: "message for POSITION_UNUSABLE Your route is unchanged." });
+    expect(describeRefusal(refused(422, "POSITION_UNUSABLE"))).toMatchObject({ retry: true, text: "message for POSITION_UNUSABLE" });
     const changed = describeRefusal(refused(409, "ROUTE_CHANGED"));
     expect(changed).toMatchObject({ reload: true, retry: false });
-    expect(changed.text).toContain("Your route is unchanged");
+    expect(changed.text).toBe("Your route changed. Try again");
   });
 
   const run = (state: RunSummary["state"], code?: string): RunSummary => ({
@@ -135,26 +135,9 @@ describe("refusals and run outcomes", () => {
     for (const [state, code, kind] of [["failed", "UNROUTABLE_ORIGIN", "failed"], ["stale", "INPUTS_CHANGED", "stale"], ["interrupted", "INTERRUPTED", "interrupted"]] as const) {
       const o = describeRun(run(state, code));
       expect(o).toMatchObject({ kind });
-      expect((o as { text: string }).text).toContain("Your previous route is still shown.");
     }
-    expect((describeRun(run("failed", "UNROUTABLE_ORIGIN")) as { text: string }).text).toContain("No road was found near that starting point");
+    expect(describeRun(run("failed", "UNROUTABLE_ORIGIN"))).toMatchObject({ title: "No road near that start" });
     expect(describeRun(run("succeeded"))).toEqual({ kind: "succeeded" });
     expect((describeRun(run("stale", "ROUND_REPLANNED")) as { reload: boolean }).reload).toBe(true);
-  });
-});
-
-describe("destination changed after the route was saved", () => {
-  const view = (saved: string, now: string, awaiting: "destination_changed" | null) => ({
-    setup: { destination: { kind: now } }, plan: { rider_route: { destination: { kind: saved }, awaiting_recalculation: awaiting } },
-  }) as unknown as DeliveryView;
-  it("names the previous destination when the kind changed", () => {
-    expect(awaitingText(view("office", "warehouse", "destination_changed")))
-      .toBe("You changed your destination to Warehouse. Your saved route still ends at Office until you recalculate.");
-  });
-  it("detects new Home coordinates under the same kind from the server's metadata alone", () => {
-    expect(awaitingText(view("home", "home", "destination_changed"))).toContain("changed the location of your Home destination");
-  });
-  it("says nothing when the server reports nothing awaiting", () => {
-    expect(awaitingText(view("office", "office", null))).toBeNull();
   });
 });

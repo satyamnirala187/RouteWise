@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, DEPOT_KINDS, VEHICLE_LABEL, type DepotKind, type Readiness, type RiderProfile, type RoundRider, type Vehicle } from "../api";
 import { blackPill, inputClass, outlinePill, quietButton, StatusDot } from "../ui/primitives";
 import { useErrorHandler } from "../useRounds";
-import { ConfirmationStatus, destinationLabel, Message, Section, type Note } from "./ui";
+import { besidesDestination, ConfirmationStatus, destinationLabel, Message, Section, type Note } from "./ui";
 
 const START_LABEL: Record<DepotKind, string> = { office: "Office", warehouse: "Warehouse" };
 const label = "block text-base font-bold";
@@ -34,7 +34,7 @@ export default function RoundSetup({ roundId, onPlan, onUnauthorized }: { roundI
   const addable = profiles.filter((p) => p.account_active && !inRound.has(p.id));
   const participating = riders?.filter((r) => r.participating) ?? [];
   const others = riders?.filter((r) => !r.participating) ?? [];
-  const blockers = readiness?.configuration_blockers.length ?? 0;
+  const blockers = readiness?.configuration_blockers.filter(besidesDestination).length ?? 0;
   const rows = (list: RoundRider[]) => (
     <ul className="divide-y divide-rw-divider">
       {list.map((r) => <RoundRiderRow key={r.rider_id} roundId={roundId} rider={r} onSaved={reload} onReload={reload} onUnauthorized={onUnauthorized} />)}
@@ -48,7 +48,7 @@ export default function RoundSetup({ roundId, onPlan, onUnauthorized }: { roundI
         <div className="flex flex-wrap items-center gap-x-4">
           <p role="status" data-testid="setup-summary">
             <StatusDot tone={blockers === 0 ? "green" : "amber"}>
-              {readiness.riders.participating} participating, {readiness.riders.confirmed} confirmed{blockers > 0 && `, ${blockers} to fix before planning`}
+              {readiness.riders.participating} participating, {readiness.riders.confirmed} confirmed{blockers > 0 && `, ${blockers} to fix`}
             </StatusDot>
           </p>
           <button type="button" className={`${quietButton} -ml-3 underline sm:ml-auto`} onClick={onPlan}>Plan options</button>
@@ -97,10 +97,11 @@ function RoundRiderRow({ roundId, rider, onSaved, onReload, onUnauthorized }: {
     e.preventDefault();
     const cap = Number(capacity);
     if (!Number.isInteger(cap) || cap < 1 || cap > 1000) return setNote({ kind: "error", text: "Capacity is a whole number of orders from 1 to 1000." });
-    put({ vehicle, capacity: cap, start }, "Saved. If anything changed, the rider must confirm again.");
+    put({ vehicle, capacity: cap, start }, "Saved.");
   }
 
   const name = rider.display_name;
+  const issues = rider.issues.filter(besidesDestination);
   return (
     <li className="py-4 first:pt-0 last:pb-0" data-testid="round-rider" data-rider={name}>
       <div className="flex flex-wrap items-center gap-2">
@@ -111,9 +112,9 @@ function RoundRiderRow({ roundId, rider, onSaved, onReload, onUnauthorized }: {
         <p className="mt-1 text-rw-muted" data-testid="destination-kind">Destination: {destinationLabel(rider.destination?.kind)}</p>
       )}
       {!rider.account_active && <p className="mt-1"><StatusDot tone="red">Account deactivated. Remove this rider from the round.</StatusDot></p>}
-      {rider.issues.length > 0 && (
+      {issues.length > 0 && (
         <ul className="mt-1 list-disc pl-5 text-rw-muted" aria-label={`Open items for ${name}`}>
-          {rider.issues.map((i) => <li key={i.code}>{i.reason}</li>)}
+          {issues.map((i) => <li key={i.code}>{i.reason}</li>)}
         </ul>
       )}
       {rider.participating ? (
@@ -140,7 +141,7 @@ function RoundRiderRow({ roundId, rider, onSaved, onReload, onUnauthorized }: {
         </form>
       ) : (
         <button type="button" disabled={busy || !rider.account_active} className={`${outlinePill} mt-2`}
-          onClick={() => put({ participating: true }, "Added back. The rider must confirm their setup.")}>Add {name} back</button>
+          onClick={() => put({ participating: true }, "Added back.")}>Add {name} back</button>
       )}
       {note && <div className="mt-2"><Message note={note} onReload={conflict ? () => { setNote(null); onReload(); } : undefined} /></div>}
     </li>
@@ -168,7 +169,7 @@ function AddRider({ roundId, addable, onAdded, onUnauthorized }: {
     setBusy(true); setNote(null);
     try {
       await api(`/api/admin/rounds/${roundId}/riders/${chosen.id}`, { method: "PUT", json: { vehicle: v, capacity: cap, start } });
-      setNote({ kind: "ok", text: `${chosen.display_name} added. They now choose and confirm a destination in their app.` });
+      setNote({ kind: "ok", text: `${chosen.display_name} added.` });
       setRiderId(""); setVehicle("");
       onAdded();
     } catch (err) {
@@ -181,7 +182,7 @@ function AddRider({ roundId, addable, onAdded, onUnauthorized }: {
 
   return (
     <Section title="Add a rider to this round" testId="add-rider">
-      {addable.length === 0 ? <p className="text-rw-muted">Every active rider is in this round. Add accounts in Office &amp; riders.</p> : (
+      {addable.length === 0 ? <p className="text-rw-muted">Every active rider is in this round.</p> : (
         <form onSubmit={add} className="grid gap-3 sm:grid-cols-2">
           <label className={label}>Rider
             <select className={field} value={riderId} onChange={(e) => setRiderId(e.target.value)} required>

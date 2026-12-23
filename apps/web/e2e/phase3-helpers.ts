@@ -21,6 +21,8 @@ export type AdminOrder = {
 type Route = { rider: string; stops: { seq: number; orders: { id: string; order_code: string }[] }[] };
 
 export const orderCard = (page: Page, code: string) => page.locator(`[data-testid=rider-order][data-order="${code}"]`);
+/** There is no Refresh button: the rider page reads the server again when it comes back to the front. */
+export const comeBack = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 export const roundPicker = (page: Page) => page.getByRole("combobox", { name: "Round", exact: true });
 export const dirUrl = (lat: number, lng: number) =>
   `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)}%2C${lng.toFixed(6)}&travelmode=two-wheeler`;

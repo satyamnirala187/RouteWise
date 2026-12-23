@@ -27,13 +27,14 @@ async function orderItem(page: Page, code: string) {
 
 async function chooseDestination(rp: Page, rid: string, kind: RegExp, at?: { lat: number; lng: number }) {
   const c = card(rp, rid);
-  await expect(c.getByTestId("confirmation")).toBeVisible();  // loaded
+  await expect(c.getByTestId("confirmation")).toBeAttached();  // loaded
   const change = c.getByRole("button", { name: "Change destination" });
   if (await change.isVisible()) await change.click();  // confirmed rounds start collapsed
   await c.getByRole("radio", { name: kind }).check();
   if (at) await c.getByLabel(/location \(latitude, longitude\)/).fill(coords(at));
-  await c.getByRole("button", { name: "Save destination" }).click();
-  await expect(c.getByRole("status")).toContainText("Saved");
+  await c.getByRole("button", { name: "Confirm destination" }).click();   // one button saves and confirms
+  await expect(c.getByTestId("confirmation")).toContainText("Destination confirmed");
+  await expect(c.getByRole("radio")).toHaveCount(0);                      // only "Change destination" is left
   return c;
 }
 
@@ -125,7 +126,8 @@ test("full round: import, mixed fleet from both starts, rider confirmations, sma
   await expect(optimizeButton(page)).toBeDisabled();
   await expect(page.getByTestId("configuration-blockers")).toContainText("Asha has not confirmed their setup");
   await expect(page.getByTestId("optimize-why")).toContainText("finish the readiness checklist");
-  await expect(page.getByTestId("limits")).toContainText("up to 80 Pending orders, 8 riders and 100 distinct");
+  await expect(page.getByTestId("configuration-blockers")).not.toContainText("has not chosen a destination");
+  await expect(page.getByTestId("readiness-checklist")).toContainText("limit 80 per run");
   await shot(page, "03-plan-blocked");
   const blocked = await admin.send("POST", `/api/admin/rounds/${rid}/optimize`);
   expect(blocked.status()).toBe(409);
@@ -138,14 +140,10 @@ test("full round: import, mixed fleet from both starts, rider confirmations, sma
     await signIn(rp, user);
     await gotoRound(rp, "/rider", rid);  // one round at a time since 3A
     const c = card(rp, rid);
-    await expect(c.getByTestId("confirmation")).toHaveText("Not confirmed");
-    await expect(c.getByTestId("setup-summary")).toContainText(user === "p2_bilal" ? "Motorbike" : "Scooter");
-    await chooseDestination(rp, rid, kind, at);
-    await expect(c.getByTestId("confirmation")).toHaveText("Not confirmed");  // saving is not confirming
+    await expect(c.getByTestId("confirmation")).toHaveText("Destination not confirmed");
     if (user === "p2_asha") {
-      await expect(c.getByTestId("setup-summary")).toContainText(String(P.home_r1.lat));  // her own location, to her only
       await expectNoHorizontalOverflow(rp);
-      await shotOf(c, "04-rider-saved-not-confirmed");
+      await shotOf(c, "04-rider-not-confirmed");
     }
     if (user === "p2_chitra") {
       // One rider still unconfirmed: still blocked, and named.
@@ -155,8 +153,7 @@ test("full round: import, mixed fleet from both starts, rider confirmations, sma
       await expect(page.getByTestId("configuration-blockers")).not.toContainText("Asha");
       expect((await admin.send("POST", `/api/admin/rounds/${rid}/optimize`)).status()).toBe(409);
     }
-    await c.getByRole("button", { name: "Confirm this setup" }).click();
-    await expect(c.getByTestId("confirmation")).toHaveText("Confirmed");
+    await chooseDestination(rp, rid, kind, at);
     if (user === "p2_asha") await shotOf(c, "05-rider-confirmed");
     await expectNoBrowserStorage(rp);
     await rp.context().close();
@@ -176,7 +173,7 @@ test("full round: import, mixed fleet from both starts, rider confirmations, sma
   await expect(route(page, "Bilal").getByTestId("route-start")).toHaveText("Start: Warehouse");
   await expect(route(page, "Asha").getByTestId("route-end")).toHaveText("End: Home (private)");
   await expect(route(page, "Bilal").getByTestId("route-end")).toHaveText("End: Custom (private)");
-  await expect(route(page, "Chitra").getByTestId("route-end")).toContainText("Last stop — the route ends at the final delivery");
+  await expect(route(page, "Chitra").getByTestId("route-end")).toHaveText("End: Last stop");
   await expect(page.getByTestId("provenance")).toContainText("Recorded real-road distances");
   await expect(page.getByTestId("provenance")).toContainText("OpenStreetMap");
   await expect(view.getByText("traffic-free estimate").first()).toBeVisible();
@@ -222,7 +219,6 @@ test("equal and manual modes with owner locks, first delivery, bulk assignment a
   await openDrawer(page, "Plan options");
   await page.getByRole("radio", { name: /^Equal/ }).check();
   await expect(page.getByRole("status").filter({ hasText: "Mode set to equal." })).toBeVisible();
-  await expect(page.getByText("The plan says so if it could not be met.")).toBeVisible();
   await optimizeButton(page).click();
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-state", "succeeded", { timeout: 60_000 });
   await expect(page.getByTestId("plan-view")).toContainText("equal mode");
@@ -331,8 +327,7 @@ test("a destination change during a solve rejects the result and keeps the previ
   const rp = await newPage(browser);
   await signIn(rp, "p2_chitra");
   await gotoRound(rp, "/rider", rid);  // one round at a time since 3A
-  const c = await chooseDestination(rp, rid, /^Warehouse/);
-  await expect(c.getByTestId("confirmation")).toHaveText("Outdated — must confirm again");
+  await chooseDestination(rp, rid, /^Warehouse/);
   hold(false);
 
   const status = page.getByTestId("run-status");
@@ -346,7 +341,7 @@ test("a destination change during a solve rejects the result and keeps the previ
   await expect(page.getByTestId("out-of-date")).toHaveCount(0);
   await expect(page.getByTestId("plan-route").filter({ hasText: "Chitra" }).getByTestId("rider-awaiting-recalculation")).toBeVisible();
   await expect(page.getByTestId("plan-route").filter({ hasText: "Asha" }).getByTestId("rider-awaiting-recalculation")).toHaveCount(0);
-  await expect(optimizeButton(page)).toBeDisabled();  // Chitra must confirm the new destination first
+  await expect(optimizeButton(page)).toBeEnabled();  // Chitra confirmed the new destination in the same tap
   expect(await admin.json<unknown[]>(`/api/admin/rounds/${rid}/plans`)).toHaveLength(1);
   await expectNoHorizontalOverflow(page);
   await shot(page, "17-run-stale");
@@ -372,7 +367,7 @@ test("a configuration change after planning marks the plan out of date; stale ed
   await asha.getByLabel("Capacity for Asha").fill("6");
   await asha.getByRole("button", { name: "Save setup for Asha" }).click();
   await expect(asha.getByRole("status")).toContainText("Saved");
-  await expect(asha.getByTestId("confirmation")).toHaveText("Outdated — must confirm again");
+  await expect(asha.getByTestId("confirmation")).toHaveText("Confirm again");
 
   // Another admin changes Bilal meanwhile: this form is refused and can reload.
   const rr = (await admin.json<{ rider_id: string; config_version: number }[]>(`/api/admin/rounds/${rid}/riders`)).find((r) => r.rider_id === ids.p2_bilal)!;
@@ -398,8 +393,8 @@ test("a configuration change after planning marks the plan out of date; stale ed
   const rp = await newPage(browser);
   await signIn(rp, "p2_asha");
   await gotoRound(rp, "/rider", rid);  // one round at a time since 3A
-  await expect(card(rp, rid).getByTestId("confirmation-text")).toContainText("Your setup changed after you confirmed it");
-  await expect(card(rp, rid).getByTestId("setup-summary")).toContainText("6 orders");
+  await expect(rp.getByText("Confirm your destination")).toHaveCount(0);   // no route yet: the choice itself is on the page
+  await expect(card(rp, rid).getByRole("button", { name: "Confirm destination" })).toBeEnabled();
   await shotOf(card(rp, rid), "20-rider-outdated");
   await rp.context().close();
 });
@@ -424,9 +419,11 @@ test("riders see only their own rounds, destinations and deliveries; Home/Custom
 
   const rp = await newPage(browser);
   await signIn(rp, "p2_asha");
+  await gotoRound(rp, "/rider", rid);
   await expect(card(rp, rid)).toBeVisible();
   await expect(card(rp, other)).toHaveCount(0);
-  await expect(card(rp, rid).getByTestId("setup-summary")).toContainText(`${P.home_r1.lat}, ${P.home_r1.lng}`);
+  await card(rp, rid).getByRole("button", { name: "Change destination" }).click();
+  await expect(card(rp, rid).getByLabel(/location \(latitude, longitude\)/)).toHaveValue(`${P.home_r1.lat}, ${P.home_r1.lng}`);   // her own point, to her only
   const html = await rp.content();
   expect(html).not.toContain(String(P.custom_r2.lat));  // Bilal's Custom point never reaches Asha
   const list = rp.getByTestId("rider-order");
@@ -573,9 +570,9 @@ test("readiness refresh shows riders' confirmations from other sessions; late re
   const rp = await newPage(browser);
   await signIn(rp, "p2_asha");
   await gotoRound(rp, "/rider", a);  // since 3A the rider page shows one round at a time (Asha is in a and b)
-  await expect(card(rp, a).getByTestId("confirmation")).toHaveText("Not confirmed");
-  await card(rp, a).getByRole("button", { name: "Confirm this setup" }).click();
-  await expect(card(rp, a).getByTestId("confirmation")).toHaveText("Confirmed");
+  await expect(card(rp, a).getByTestId("confirmation")).toHaveText("Destination not confirmed");
+  await card(rp, a).getByRole("button", { name: "Confirm destination" }).click();
+  await expect(card(rp, a).getByTestId("confirmation")).toContainText("Destination confirmed");
   await rp.context().close();
   const idleFrom = Date.now();
   await page.waitForTimeout(3000);

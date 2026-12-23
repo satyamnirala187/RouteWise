@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { whenIdle } from "../idle";
 
 // Registers the app-shell worker (public files only; see src/sw/worker.template.js) and reports a waiting update.
 // Nothing here stores or reads customer data. The environment is injectable, as in reroute.ts, so it is unit-tested.
@@ -70,6 +71,13 @@ export function startShellWorker(onUpdateReady: (apply: () => void) => void, env
 /** `apply` is non-null while a newer build is waiting. */
 export function useShellUpdate(): (() => void) | null {
   const [apply, setApply] = useState<(() => void) | null>(null);
-  useEffect(() => startShellWorker((fn) => setApply(() => fn)), []);
+  useEffect(() => {
+    let latest: () => void;
+    return startShellWorker((fn) => {
+      latest = fn;
+      setApply((shown) => (shown ? fn : shown));            // a bar that is already there always does the current thing
+      void whenIdle().then(() => setApply(() => latest));   // a new one moves the page, so it waits
+    });
+  }, []);
   return apply;
 }

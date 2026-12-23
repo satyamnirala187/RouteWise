@@ -3,7 +3,7 @@
 // STOPS. Customers are synthetic; plans use the recorded real-road matrices. Isolated e2e database only.
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoHorizontalOverflow, state } from "./phase2-helpers";
-import { edit, ordersOf, shooter } from "./phase3-helpers";
+import { comeBack, edit, ordersOf, shooter } from "./phase3-helpers";
 import { plannedRound } from "./phase4d-helpers";
 import { E2E_DIST, queued, riderOn, run, savedRoute, signInAt } from "./shell-server";
 
@@ -43,7 +43,7 @@ test("a whole route delivered with the server off: the queue survives reload and
     await page.close();
     page = await ctx.newPage();
     await page.setViewportSize(phone);
-    await page.goto(server.origin + "/");
+    await page.goto(`${server.origin}/?round=${rid}`);
     await expect(next(page)).toHaveText(c);
     await expect(header(page)).toContainText("2 queued");
 
@@ -90,7 +90,7 @@ test("two open tabs reconnecting at the same moment send each change once", asyn
     posts.length = 0;
     await ctx.setOffline(false);
     await expect.poll(() => queued(one)).toEqual([]);
-    for (const p of [one, two]) await expect(header(p)).not.toContainText("queued");
+    for (const p of [one, two]) await expect(header(p)).not.toContainText("queued", { timeout: 15_000 });   // shown once the screen is left alone
     expect(posts).toHaveLength(2);
     expect(new Set(posts).size).toBe(2);
     const after = await ordersOf(admin, rid);
@@ -116,7 +116,7 @@ test("a conflict: the server's change stays, the rider sees Not saved, also afte
     await edit(admin, rid, b, { status: "Completed" });
 
     await server.start(E2E_DIST);
-    await page.getByRole("button", { name: "Refresh" }).click();
+    await comeBack(page);
     await expect(notSaved(page, a)).toContainText("Not saved: Completed");
     await expect(notSaved(page, a)).toContainText("· now Pending");
     await expect(notSaved(page, b)).toContainText("Not saved: Postponed");
