@@ -5,7 +5,7 @@
 // grantPermissions + setGeolocation) or by a scripted stub (see phase4d-helpers.ts). Real-device location is
 // NOT tested here; the owner's phone check is separate. The opt-in real-Valhalla run is phase4d-live.spec.ts.
 import { expect, test } from "@playwright/test";
-import { Api, coords, ensureDepots, expectNoBrowserStorage, expectNoHorizontalOverflow, gotoRound, hold, newPage, prepareRound, PRIVATE_STRINGS, riderIds, signIn } from "./phase2-helpers";
+import { Api, coords, ensureDepots, expectNoBrowserStorage, expectNoHorizontalOverflow, gotoTool, hold, newPage, prepareRound, PRIVATE_STRINGS, riderIds, signIn } from "./phase2-helpers";
 import { codesShown, dirUrl, newRound, orderCard, ordersOf, plan, shooter } from "./phase3-helpers";
 import {
   emulateGeolocation, FAR, geoLog, GPS, openChooser, openRider, P, plannedRound, PT, result, riderApi, section, sequenceCodes, UNRECORDED, viewOf,
@@ -446,7 +446,7 @@ const named = async (admin: Api, rid: string) =>
 async function adminPlanPage(browser: Parameters<typeof openRider>[0], rid: string) {
   const ap = await newPage(browser);
   await signIn(ap, "admin_e2e");
-  await gotoRound(ap, "/admin/plan", rid);
+  await gotoTool(ap, "Plan options", rid);
   await expect(ap.getByTestId("plan-view")).toBeVisible();
   return ap;
 }
@@ -685,7 +685,7 @@ test("a changed destination says the saved route still ends at the previous one 
   await expect(bilal.rp.getByTestId("reroute-open")).toBeEnabled();
   expect(await codesShown(bilal.rp.getByTestId("sequence"))).toEqual(bilalSeq);
   expect((await viewOf(await riderApi("p2_bilal"), rid)).plan!.rider_route!.awaiting_recalculation).toBeNull();
-  await ap.reload();
+  await gotoTool(ap, "Plan options", rid);   // a reload closes the drawer
   await expect(ap.getByTestId("plan-route").filter({ hasText: "Asha" }).getByTestId("rider-awaiting-recalculation")).toBeVisible();
   await expect(ap.getByTestId("plan-route").filter({ hasText: "Bilal" }).getByTestId("rider-awaiting-recalculation")).toHaveCount(0);
   await expect(ap.getByTestId("out-of-date")).toHaveCount(0);
@@ -714,7 +714,7 @@ test("a changed destination says the saved route still ends at the previous one 
   expect((await viewOf(await riderApi("p2_asha"), rid)).plan!.rider_route).toMatchObject({ destination: { kind: "warehouse" }, revision: { number: 2 } });
   expect(await codesShown(bilal.rp.getByTestId("sequence"))).toEqual(bilalSeq);
 
-  await ap.reload();
+  await gotoTool(ap, "Plan options", rid);   // a reload closes the drawer
   await expect(ap.getByTestId("plan-route").filter({ hasText: "Asha" }).getByTestId("rider-awaiting-recalculation")).toHaveCount(0);
   await expect(ap.getByTestId("plan-route").filter({ hasText: "Asha" }).getByTestId("rider-revision")).toContainText("ends at Warehouse");
   const html = await ap.content();

@@ -165,3 +165,18 @@ export async function expectNoHorizontalOverflow(page: Page) {
 export async function gotoRound(page: Page, path: string, rid: string) {
   await page.goto(`${path}?round=${rid}`);
 }
+
+/** Open one of Prepare's tool drawers on the page as it is. */
+export async function openDrawer(page: Page, name: "Round setup" | "Plan options" | "Office & riders") {
+  await page.getByRole("group", { name: "Round tools" }).getByRole("button", { name, exact: true }).click();
+  await expect(page.getByRole("dialog", { name })).toBeVisible();
+}
+export async function closeDrawer(page: Page) {
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+/** Load a round's Prepare page and open one of its tool drawers. */
+export async function gotoTool(page: Page, name: "Round setup" | "Plan options" | "Office & riders", rid: string) {
+  await gotoRound(page, "/admin/prepare", rid);
+  await openDrawer(page, name);
+}

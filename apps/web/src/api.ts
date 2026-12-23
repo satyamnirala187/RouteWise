@@ -40,7 +40,6 @@ export function isDefiniteRefusal(e: unknown): boolean {
 
 let csrfToken: string | null = null;
 export const setCsrfToken = (token: string | null) => { csrfToken = token; };
-export const getCsrfToken = () => csrfToken;
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -215,10 +214,6 @@ export interface RoundRider {
   rider_id: string; display_name: string; username: string; account_active: boolean; participating: boolean;
   vehicle: Vehicle; capacity: number; start: DepotKind; destination: { kind: DestinationKind } | null;
   config_version: number; confirmation: Confirmation; issues: SetupIssue[];
-}
-export interface RiderRoundSummary {
-  round_id: string; round_name: string; config_version: number; destination_kind: DestinationKind | null;
-  confirmation: ConfirmationState;
 }
 export interface Place { set: boolean; label: string | null; lat: number | null; lng: number | null; }
 /** The rider's own setup (includes their own Home/Custom coordinates; shown only to them). */

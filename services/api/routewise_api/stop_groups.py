@@ -143,7 +143,7 @@ def _ref(o: Order) -> dict:
 
 
 def overview(orders: list[Order], area: ServiceArea) -> dict:
-    """Groups and same-pin suggestions for the admin Orders page (order codes and versions only)."""
+    """Groups and same-pin suggestions for the admin Prepare page (order codes and versions only)."""
     groups: dict[str, list[Order]] = {}
     by_pin: dict[tuple[float, float], list[Order]] = {}
     for o in sorted(orders, key=lambda o: o.order_code):

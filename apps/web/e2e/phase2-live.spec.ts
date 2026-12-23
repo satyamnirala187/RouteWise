@@ -2,7 +2,7 @@
 //   ROUTEWISE_E2E_LIVE=1 E2E_SHOTS_DIR=<scratch> scripts/e2e.sh e2e/phase2-live.spec.ts
 // Needs spikes/valhalla/data/valhalla_tiles. Customers are synthetic; points are public OSM points.
 import { expect, test } from "@playwright/test";
-import { Api, P, ensureDepots, gotoRound, importRound, newPage, prepareRound, shot, signIn, state } from "./phase2-helpers";
+import { Api, P, ensureDepots, gotoTool, importRound, newPage, prepareRound, shot, signIn, state } from "./phase2-helpers";
 
 test.skip(process.env.ROUTEWISE_E2E_LIVE !== "1", "set ROUTEWISE_E2E_LIVE=1 to plan on the real local Valhalla tiles");
 
@@ -25,7 +25,7 @@ test("live: a mixed-fleet round planned in the browser on real local Valhalla ro
   await expect(card.getByTestId("confirmation")).toHaveText("Confirmed");
   await rp.context().close();
 
-  await gotoRound(page, "/admin/plan", rid);
+  await gotoTool(page, "Plan options", rid);
   const started = Date.now();
   await page.getByRole("button", { name: "Optimize routes" }).click();
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-state", "succeeded", { timeout: 180_000 });
@@ -34,7 +34,7 @@ test("live: a mixed-fleet round planned in the browser on real local Valhalla ro
   await expect(provenance).toContainText("Live road distances from local Valhalla (OpenStreetMap data)");
   await expect(provenance).not.toContainText("Recorded");
   await expect(provenance).not.toContainText("recorded response");
-  const codes = (await page.locator("[data-testid=stop-order]").allTextContents()).map((s) => s.trim());
+  const codes = (await page.getByTestId("plan-view").locator("[data-testid=stop-order]").allTextContents()).map((s) => s.trim());
   expect(new Set(codes).size).toBe(state.phase2.orders);
   expect(codes).toHaveLength(state.phase2.orders);
 

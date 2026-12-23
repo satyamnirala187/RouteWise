@@ -1,19 +1,18 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, DEPOT_KINDS, type Depot, type DepotKind, type Depots, type RiderProfile } from "../api";
-import { mapsUrl } from "../components/Badges";
-import RiderAccounts, { Result } from "../components/RiderAccounts";
-import { COORD_HELP, parseCoords, type Note } from "../components/ui";
-import { blackPill, Card, cardTitle, inputClass, PageHeader, StatusDot } from "../ui/primitives";
+import { blackPill, Card, cardTitle, inputClass, StatusDot } from "../ui/primitives";
 import { useErrorHandler } from "../useRounds";
+import RiderAccounts from "./RiderAccounts";
+import { COORD_HELP, mapsUrl, Message, parseCoords, type Note } from "./ui";
 
 const DEPOT_NAME: Record<DepotKind, string> = { office: "Office", warehouse: "Warehouse" };
 
-// Rider accounts (M7) and Office/Warehouse (2C).
-export default function SettingsPage({ onUnauthorized, embedded = false }: { onUnauthorized: () => void; embedded?: boolean }) {
+/** Rider accounts and the Office/Warehouse locations. */
+export default function OfficeRiders({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [depots, setDepots] = useState<Depots | null>(null);
   const [riders, setRiders] = useState<RiderProfile[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const handle = useErrorHandler(onUnauthorized, setError, "Could not load settings.");
+  const handle = useErrorHandler(onUnauthorized, setError, "Could not load Office & riders.");
 
   const load = useCallback((signal?: AbortSignal) => {
     api<Depots>("/api/admin/depots", { signal }).then(setDepots).catch(handle);
@@ -23,7 +22,6 @@ export default function SettingsPage({ onUnauthorized, embedded = false }: { onU
 
   return (
     <div className="space-y-4">
-      {!embedded && <PageHeader eyebrow="Setup" title="Office & riders" subtitle={riders ? `${riders.filter((r) => r.account_active).length} active riders` : " "} />}
       {error && <p role="alert"><StatusDot tone="red">{error}</StatusDot></p>}
       {depots === null || riders === null ? (!error && <p role="status" className="text-rw-muted">Loading…</p>) : (
         <>
@@ -104,7 +102,7 @@ function DepotCard({ kind, depot, onSaved, onReload, onUnauthorized }: {
           )}
         </div>
       </form>
-      <div className="mt-3"><Result note={note} onReload={conflict ? reload : undefined} /></div>
+      <div className="mt-3"><Message note={note} onReload={conflict ? reload : undefined} /></div>
     </div></Card>
   );
 }

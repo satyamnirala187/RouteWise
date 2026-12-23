@@ -3,24 +3,18 @@
 // e2e/phase2-live.spec.ts repeats a planning flow on the real local tiles when opted in.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
-  Api, P, PRIVATE_STRINGS, coords, ensureDepots, expectNoBrowserStorage, expectNoHorizontalOverflow, gotoRound, hold,
-  importRound, newPage, prepareRound, shot, shotOf, signIn, state, waitRun,
+  Api, P, PRIVATE_STRINGS, closeDrawer, coords, ensureDepots, expectNoBrowserStorage, expectNoHorizontalOverflow, gotoRound, gotoTool, hold,
+  importRound, newPage, openDrawer, prepareRound, shot, shotOf, signIn, state, waitRun,
 } from "./phase2-helpers";
 
 test.afterEach(() => hold(false));
 
-const TITLES: Record<string, string> = {
-  Orders: "Prepare the round.", "Round setup": "Round setup", Plan: "Plan routes", "Office & riders": "Office & riders",
-};
-/** Click a main-navigation link and wait until that page has rendered. */
-const nav = (page: Page, name: string) => ({
-  click: async () => {
-    // Prepare (the Orders page for now) is in the main navigation; the other old screens are in the temporary "Earlier screens" row.
-    const [bar, link] = name === "Orders" ? ["Main", "Prepare"] : ["Earlier screens", name];
-    await page.getByRole("navigation", { name: bar }).getByRole("link", { name: link, exact: true }).click();
-    await expect(page.getByRole("heading", { level: 1, name: TITLES[name], exact: true })).toBeVisible();
-  },
-});
+/** Change the round on Prepare, then open its Plan options (a drawer is modal: the round cannot change under it). */
+async function planOf(page: Page, rid: string) {
+  await closeDrawer(page);
+  await roundPicker(page).selectOption(rid);
+  await openDrawer(page, "Plan options");
+}
 const roundPicker = (page: Page) => page.getByRole("combobox", { name: "Round", exact: true });
 const optimizeButton = (page: Page) => page.getByRole("button", { name: /^(Optimize routes|Planning…)$/ });
 const card = (page: Page, rid: string) => page.locator(`[data-testid=destination-card][data-round="${rid}"]`);
@@ -58,7 +52,7 @@ async function expectNoPrivateCoordinates(page: Page, admin: Api, rid: string) {
 test("admin sets Office and Warehouse with validation and conflict recovery, and edits a rider profile", async ({ page }) => {
   await signIn(page, "admin_e2e");
   const admin = await Api.of(page);
-  await nav(page, "Office & riders").click();
+  await openDrawer(page, "Office & riders");
   for (const [kind, name] of [["office", "Office"], ["warehouse", "Warehouse"]] as const) {
     const box = page.getByTestId(`depot-${kind}`);
     const save = box.getByRole("button", { name: new RegExp(`^(Set|Save) ${name}$`) });
@@ -104,14 +98,12 @@ test("full round: import, mixed fleet from both starts, rider confirmations, sma
   const admin = await Api.of(page);
   await ensureDepots(admin);
 
-  await nav(page, "Orders").click();
   await page.getByLabel("Excel file").setInputFiles(state.phase2.workbook);
   await page.getByRole("button", { name: `Import ${state.phase2.orders}`, exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/prepare\?round=/);
   const rid = (await admin.json<{ id: string; name: string }[]>("/api/admin/rounds"))[0].id;
 
-  await nav(page, "Round setup").click();
-  await roundPicker(page).selectOption(rid);
+  await openDrawer(page, "Round setup");
   const add = page.getByTestId("add-rider");
   for (const [rider, start] of [["Asha (p2_asha)", "Office"], ["Bilal (p2_bilal)", "Warehouse"], ["Chitra (p2_chitra)", "Warehouse"]]) {
     await add.getByLabel("Rider").selectOption({ label: rider });
@@ -128,7 +120,8 @@ test("full round: import, mixed fleet from both starts, rider confirmations, sma
   await shot(page, "02-round-setup-unconfirmed");
 
   // Gate, UI half: Optimize disabled with the riders named. API half: the server refuses too.
-  await nav(page, "Plan").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Plan options" }).click();   // one drawer replaces the other
+  await expect(page.getByRole("dialog", { name: "Plan options" })).toBeVisible();
   await expect(optimizeButton(page)).toBeDisabled();
   await expect(page.getByTestId("configuration-blockers")).toContainText("Asha has not confirmed their setup");
   await expect(page.getByTestId("optimize-why")).toContainText("finish the readiness checklist");
@@ -156,7 +149,7 @@ test("full round: import, mixed fleet from both starts, rider confirmations, sma
     }
     if (user === "p2_chitra") {
       // One rider still unconfirmed: still blocked, and named.
-      await page.reload();
+      await gotoTool(page, "Plan options", rid);
       await expect(optimizeButton(page)).toBeDisabled();
       await expect(page.getByTestId("configuration-blockers")).toContainText("Chitra has not confirmed");
       await expect(page.getByTestId("configuration-blockers")).not.toContainText("Asha");
@@ -169,7 +162,7 @@ test("full round: import, mixed fleet from both starts, rider confirmations, sma
     await rp.context().close();
   }
 
-  await page.reload();
+  await gotoTool(page, "Plan options", rid);
   await expect(optimizeButton(page)).toBeEnabled();
   await optimizeButton(page).click();
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-state", "succeeded", { timeout: 60_000 });
@@ -193,7 +186,7 @@ test("full round: import, mixed fleet from both starts, rider confirmations, sma
   await expectNoHorizontalOverflow(page);
   await shot(page, "06-plan-smart");
 
-  await nav(page, "Orders").click();
+  await closeDrawer(page);
   await expect(page.getByTestId("assigned-badge").filter({ hasText: "Assigned: Asha" }).first()).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await shot(page, "07-orders-assigned");
@@ -224,12 +217,12 @@ test("equal and manual modes with owner locks, first delivery, bulk assignment a
   await expect(item.getByTestId("priority-badge")).toBeVisible();
   await expect(item.getByTestId("assigned-badge")).toHaveCount(0);  // a lock is not an assignment
   await shot(page, "08-order-lock-priority");
-  await page.getByRole("button", { name: "Close", exact: true }).first().click();
+  await closeDrawer(page);
 
-  await nav(page, "Plan").click();
+  await openDrawer(page, "Plan options");
   await page.getByRole("radio", { name: /^Equal/ }).check();
   await expect(page.getByRole("status").filter({ hasText: "Mode set to equal." })).toBeVisible();
-  await expect(page.getByText("Not guaranteed")).toBeVisible();
+  await expect(page.getByText("The plan says so if it could not be met.")).toBeVisible();
   await optimizeButton(page).click();
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-state", "succeeded", { timeout: 60_000 });
   await expect(page.getByTestId("plan-view")).toContainText("equal mode");
@@ -247,7 +240,7 @@ test("equal and manual modes with owner locks, first delivery, bulk assignment a
   await expect(page.getByTestId("plan-view")).toHaveAttribute("data-version", "1");
   await shot(page, "10-manual-refused");
 
-  await nav(page, "Orders").click();
+  await closeDrawer(page);
   const bulk = page.getByTestId("bulk-assign");
   await bulk.locator("summary").click();
   await bulk.getByRole("button", { name: "Select unlocked Pending" }).click();
@@ -257,7 +250,7 @@ test("equal and manual modes with owner locks, first delivery, bulk assignment a
   await expect(page.getByTestId("lock-badge").filter({ hasText: "Asha" })).toHaveCount(orders.length - 1);
   await shot(page, "11-bulk-assignment");
 
-  await nav(page, "Plan").click();
+  await openDrawer(page, "Plan options");
   await optimizeButton(page).click();
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-state", "succeeded", { timeout: 60_000 });
   await expect(page.getByTestId("plan-view")).toHaveAttribute("data-version", "2");
@@ -285,7 +278,7 @@ test("capacity and first-delivery conflicts are explained and nothing is saved",
     { user: "p2_asha", vehicle: "scooter", capacity: 3, start: "office", kind: "office" },
     { user: "p2_bilal", vehicle: "bike", capacity: 3, start: "warehouse", kind: "last_stop" },
   ]);
-  await gotoRound(page, "/admin/plan", rid);
+  await gotoTool(page, "Plan options", rid);
   await optimizeButton(page).click();
   const refusal = page.getByTestId("refusal");
   await expect(refusal).toContainText("INSUFFICIENT_CAPACITY");
@@ -305,7 +298,7 @@ test("capacity and first-delivery conflicts are explained and nothing is saved",
   }
   const orders = await admin.json<{ id: string; version: number }[]>(`/api/admin/rounds/${rid}/orders`);
   for (const o of orders.slice(0, 3)) await admin.ok("PUT", `/api/admin/orders/${o.id}/priority`, { version: o.version, first_priority: true });
-  await page.reload();
+  await gotoTool(page, "Plan options", rid);
   await optimizeButton(page).click();
   await expect(refusal).toContainText("PRIORITY_CONFLICT");
   await expect(refusal).toContainText("Each rider can have only one first delivery");
@@ -326,7 +319,7 @@ test("a destination change during a solve rejects the result and keeps the previ
   const first = await admin.ok<{ id: string }>("POST", `/api/admin/rounds/${rid}/optimize`);
   expect((await waitRun(admin, first.id)).state).toBe("succeeded");
 
-  await gotoRound(page, "/admin/plan", rid);
+  await gotoTool(page, "Plan options", rid);
   await expect(page.getByTestId("plan-view")).toHaveAttribute("data-version", "1");
   hold(true);
   await optimizeButton(page).click();
@@ -372,7 +365,7 @@ test("a configuration change after planning marks the plan out of date; stale ed
   const run = await admin.ok<{ id: string }>("POST", `/api/admin/rounds/${rid}/optimize`);
   expect((await waitRun(admin, run.id)).state).toBe("succeeded");
 
-  await gotoRound(page, "/admin/round", rid);
+  await gotoTool(page, "Round setup", rid);
   const asha = page.getByTestId("round-rider").filter({ hasText: "Asha" });
   await expect(asha.getByTestId("confirmation")).toHaveText("Confirmed");
   await expect(asha.getByTestId("destination-kind")).toHaveText("Destination: Home (private)");
@@ -394,7 +387,8 @@ test("a configuration change after planning marks the plan out of date; stale ed
   await expectNoHorizontalOverflow(page);
   await shot(page, "18-round-setup-outdated");
 
-  await nav(page, "Plan").click();
+  await closeDrawer(page);
+  await openDrawer(page, "Plan options");
   await expect(page.getByTestId("out-of-date")).toBeVisible();
   await expect(page.getByTestId("configuration-blockers")).toContainText("Asha's setup changed after they confirmed it");
   await expect(optimizeButton(page)).toBeDisabled();
@@ -449,9 +443,8 @@ test("riders see only their own rounds, destinations and deliveries; Home/Custom
   await shotOf(card(rp, rid), "21-rider-own-round");
   await rp.context().close();
 
-  for (const path of ["/admin/round", "/admin/plan", "/admin"]) {
-    await gotoRound(page, path, rid);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  for (const tool of ["Round setup", "Plan options"] as const) {
+    await gotoTool(page, tool, rid);
     await page.waitForLoadState("networkidle");
     await expectNoPrivateCoordinates(page, admin, rid);
   }
@@ -473,14 +466,14 @@ test("polling stops on navigation, round switching and session expiry; stale res
   const pollsSince = (t: number) => polls.filter((p) => p.at > t).length;
 
   // A slow mode change for round A (not cancelled by switching) must not overwrite round B.
-  await gotoRound(page, "/admin/plan", a);
+  await gotoTool(page, "Plan options", a);
   await expect(page.getByTestId("no-plan")).toBeVisible();
   await page.route(`**/api/admin/rounds/${a}/mode`, async (r) => {
     await new Promise((res) => setTimeout(res, 1500));
     await r.continue().catch(() => undefined);
   });
   await page.getByRole("radio", { name: /^Equal/ }).check();
-  await roundPicker(page).selectOption(b);
+  await planOf(page, b);
   await page.waitForTimeout(2500);
   await expect(page.getByTestId("plan-view")).toHaveAttribute("data-version", "1");
   await expect(page.getByRole("radio", { name: /^Smart/ })).toBeChecked();
@@ -488,12 +481,13 @@ test("polling stops on navigation, round switching and session expiry; stale res
   await page.unroute(`**/api/admin/rounds/${a}/mode`);
 
   hold(true);
-  await gotoRound(page, "/admin/plan", a);
+  await gotoTool(page, "Plan options", a);
   await optimizeButton(page).click();
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-state", /queued|running/);
   await expect.poll(() => polls.length, { timeout: 10_000 }).toBeGreaterThan(1);
 
   // Navigation away: no further polling. (Prepare follows a running plan itself since M5, so leave for History.)
+  await closeDrawer(page);
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "History", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/history/);
   let t = Date.now();
@@ -501,9 +495,9 @@ test("polling stops on navigation, round switching and session expiry; stale res
   expect(pollsSince(t)).toBe(0);
 
   // Back to round A resumes; switching to round B stops A's polling and shows B's own state.
-  await gotoRound(page, "/admin/plan", a);
+  await gotoTool(page, "Plan options", a);
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-state", /queued|running/);
-  await roundPicker(page).selectOption(b);
+  await planOf(page, b);
   await expect(page.getByTestId("plan-view")).toHaveAttribute("data-version", "1");
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-state", "succeeded");
   t = Date.now();
@@ -511,12 +505,14 @@ test("polling stops on navigation, round switching and session expiry; stale res
   expect(pollsSince(t)).toBe(0);
 
   // A slow response for round A arriving after the switch to B must not replace B.
+  await closeDrawer(page);
   await page.route(`**/api/admin/rounds/${a}/**`, async (r) => {
     await new Promise((res) => setTimeout(res, 1500));
     await r.continue().catch(() => undefined);  // the app may already have aborted this request
   });
   await roundPicker(page).selectOption(a);
   await roundPicker(page).selectOption(b);
+  await openDrawer(page, "Plan options");
   await page.waitForTimeout(2500);
   await expect(page.getByTestId("plan-view")).toHaveAttribute("data-version", "1");
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-state", "succeeded");
@@ -526,7 +522,7 @@ test("polling stops on navigation, round switching and session expiry; stale res
   await shot(page, "22-round-switch");
 
   // Session expiry while polling: the next poll gets 401, the app returns to sign-in, polling ends.
-  await roundPicker(page).selectOption(a);
+  await planOf(page, a);
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-state", /queued|running/);
   const session = await Api.of(page);
   expect((await session.send("POST", "/api/auth/logout")).status()).toBe(200);
@@ -568,7 +564,7 @@ test("readiness refresh shows riders' confirmations from other sessions; late re
   const readinessGets: number[] = [];
   page.on("request", (r) => { if (r.url().includes(`/api/admin/rounds/${a}/readiness`)) readinessGets.push(Date.now()); });
 
-  await gotoRound(page, "/admin/plan", a);
+  await gotoTool(page, "Plan options", a);
   await expect(page.getByTestId("configuration-blockers")).toContainText("Asha has not confirmed");
   await expect(optimizeButton(page)).toBeDisabled();
   await expect(page.getByTestId("refresh-status")).toContainText("Readiness checked at");
@@ -607,7 +603,7 @@ test("readiness refresh shows riders' confirmations from other sessions; late re
   const slow = await gate(page, `**/api/admin/rounds/${a}/**`);
   await page.getByRole("button", { name: "Refresh readiness" }).click();
   await expect(page.getByTestId("refresh-status")).toContainText("Checking");
-  await roundPicker(page).selectOption(b);
+  await planOf(page, b);
   await expect(page.getByTestId("readiness-checklist")).toContainText("2 participating rider(s), 2 confirmed");
   slow.release();
   await page.waitForTimeout(1500);
@@ -642,7 +638,7 @@ test("mode changes are saved one at a time, recover from failure and stay per ro
     await expect(page.getByTestId("mode-status")).toHaveText("");
   };
 
-  await gotoRound(page, "/admin/plan", a);
+  await gotoTool(page, "Plan options", a);
   await expect(radio("Smart")).toBeChecked();
 
   // 1. A slow save: everything that could overlap it is disabled until the server answers.
@@ -673,30 +669,31 @@ test("mode changes are saved one at a time, recover from failure and stay per ro
   await shot(page, "25-mode-save-failed");
   await slow.done();
 
-  // 3. A pending save on A leaves B usable; returning to A shows A still saving until it ends.
+  // 3. A pending save on A leaves B usable; A's reopened drawer waits for the save, then shows the saved mode.
   slow = await gate(page, `**/api/admin/rounds/${a}/mode`);
   await radio("Manual").check();
   await expectSaving();
-  await roundPicker(page).selectOption(b);
+  await planOf(page, b);
   await expect(radio("Smart")).toBeChecked();
   await expectIdle();
   await radio("Equal").check();
   await expect(page.getByText("Mode set to equal.")).toBeVisible();
   expect(await serverMode(b)).toBe("equal");
-  await roundPicker(page).selectOption(a);
-  await expect(radio("Manual")).toBeChecked();
-  await expectSaving();
+  await planOf(page, a);
+  await expect(page.getByTestId("refresh-status")).toHaveText("Checking…");
+  await page.waitForTimeout(500);
+  await expect(optimizeButton(page)).toHaveCount(0);   // no planning with a mode that is about to change
   slow.release();
-  await expect(page.getByText("Mode set to manual.")).toBeVisible();
   await expect(radio("Manual")).toBeChecked();
-  for (const m of ["Smart", "Equal", "Manual"]) await expect(radio(m)).toBeEnabled();
+  await expectIdle();
+  expect(slow.seen).toEqual(["PUT"]);
   expect(await serverMode(a)).toBe("manual");
   await slow.done();
 
   // 4. A's save finishing while B is shown changes nothing on B.
   slow = await gate(page, `**/api/admin/rounds/${a}/mode`);
   await radio("Smart").check();
-  await roundPicker(page).selectOption(b);
+  await planOf(page, b);
   await expect(radio("Equal")).toBeChecked();
   const answered = page.waitForResponse((r) => r.url().endsWith(`/api/admin/rounds/${a}/mode`));
   slow.release();
@@ -706,9 +703,8 @@ test("mode changes are saved one at a time, recover from failure and stay per ro
   await expect(radio("Equal")).toBeChecked();
   await expectIdle();
   await expect(page.getByText("Mode set to smart.")).toHaveCount(0);
-  await expect(page.getByTestId("readiness-checklist")).toBeVisible();
   await slow.done();
-  await roundPicker(page).selectOption(a);
+  await planOf(page, a);
   await expect(radio("Smart")).toBeChecked();
   expect(await serverMode(a)).toBe("smart");
   await expectNoBrowserStorage(page);

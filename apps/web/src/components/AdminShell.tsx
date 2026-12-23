@@ -6,9 +6,7 @@ const pill = ({ isActive }: { isActive: boolean }) =>
   `flex min-h-11 items-center rounded-full px-3.5 text-[15px] font-bold md:px-[17px] md:text-base ${isActive ? "bg-rw-ink text-rw-paper" : "text-rw-muted"}`;
 const quiet = "inline-flex min-h-11 items-center rounded-full px-3 text-sm font-bold text-rw-muted";
 
-/** The approved admin frame: cream sidebar on a desktop, logo plus Prepare / Live / History on a phone.
- * The "Earlier screens" row is TEMPORARY (M1): the old Round setup, Plan and Office & riders pages stay reachable until
- * M8. It is not navigation of the approved design. */
+/** The approved admin frame: cream sidebar on a desktop, logo plus Prepare / Live / History on a phone. */
 export default function AdminShell({ onSignOut }: { onSignOut: () => void }) {
   const [params] = useSearchParams();   // round-scoped pages keep the selected round when you move between them
   const round = params.get("round");
@@ -28,13 +26,8 @@ export default function AdminShell({ onSignOut }: { onSignOut: () => void }) {
         <main className="flex-1 px-4 pb-10 pt-6 md:px-8 md:pt-10 lg:pl-[47px] lg:pr-[60px]">
           <Outlet />
         </main>
-        <footer className="flex flex-wrap items-center gap-x-1 border-t-2 border-rw-divider px-4 py-2 md:px-8 lg:pl-[47px] lg:pr-[60px]">
-          <nav aria-label="Earlier screens" className="flex flex-wrap">
-            <NavLink to={withRound("/admin/round")} className={quiet}>Round setup</NavLink>
-            <NavLink to={withRound("/admin/plan")} className={quiet}>Plan</NavLink>
-            <NavLink to="/admin/settings" className={quiet}>Office &amp; riders</NavLink>
-          </nav>
-          <button type="button" onClick={onSignOut} className={`${quiet} ml-auto md:hidden`}>Log out</button>
+        <footer className="flex justify-end border-t-2 border-rw-divider px-4 py-2 md:hidden">
+          <button type="button" onClick={onSignOut} className={quiet}>Log out</button>
         </footer>
       </div>
     </div>

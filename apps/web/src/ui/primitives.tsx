@@ -1,5 +1,5 @@
 // Primitives of the approved UI: logo, dot+label status, cards with a coloured top rule, progress track, dialog, page header.
-// Presentational only: no data, no API, no router. Copied from the approved prototype (PR #28), which is not merged.
+// Presentational only: no data, no API, no router.
 import "./ui.css";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
