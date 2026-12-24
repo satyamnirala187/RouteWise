@@ -6,7 +6,7 @@ cpus="$1" branch="$2"
 cd "$(dirname "$0")"
 work="$(mktemp -d)"
 image=ubuntu-24.04-server-cloudimg-amd64.img
-url=https://cloud-images.ubuntu.com/releases/24.04/release
+url=https://cloud-images.ubuntu.com/releases/noble/release
 
 curl -fsS --retry 3 -o "$work/$image" "$url/$image"
 curl -fsS --retry 3 "$url/SHA256SUMS" | grep " \*$image\$" | (cd "$work" && sha256sum -c -)
