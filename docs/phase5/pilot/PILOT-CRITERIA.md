@@ -6,7 +6,7 @@ The limits in the table are proposals; none comes from real rounds yet. Base: th
 
 ## Start only when
 - [ ] The [rehearsal](REHEARSAL.md) has passed on the server, GPS in the delivery area included.
-- [ ] It is clear who can log in to the server, and section 8 of the [hosting checklist](../hosting/CHECKLIST.md) is done.
+- [ ] Step 10 of the [server README](../../../deploy/README.md) is done.
 - [ ] Baseline: 3 normal rounds, planned today's way and of similar size, are in the round log.
 - [ ] Admin and riders have read their page and the [stop rules](STOP-RULES.md), and the riders agreed to take part.
 - [ ] The owner says start.

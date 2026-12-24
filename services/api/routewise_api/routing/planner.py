@@ -187,10 +187,7 @@ def solve(
     manager = pywrapcp.RoutingIndexManager(n, len(vehicles), starts, ends)
     routing = pywrapcp.RoutingModel(manager)
 
-    def make_arc(cost):
-        return lambda i, j: cost[manager.IndexToNode(i)][manager.IndexToNode(j)]
-
-    callbacks = {key: routing.RegisterTransitCallback(make_arc(cost)) for key, cost in costs.items()}
+    callbacks = {key: routing.RegisterTransitMatrix(cost) for key, cost in costs.items()}
     if len(callbacks) == 1:
         routing.SetArcCostEvaluatorOfAllVehicles(next(iter(callbacks.values())))
     else:
@@ -211,8 +208,7 @@ def solve(
             if a != b and not allowed[a][b]:
                 routing.NextVar(ia).RemoveValue(index_of(b))
 
-    demand = [s.demand for s in stops] + [0] * (2 * len(vehicles))
-    d_cb = routing.RegisterUnaryTransitCallback(lambda i: demand[manager.IndexToNode(i)])
+    d_cb = routing.RegisterUnaryTransitVector([s.demand for s in stops] + [0] * (2 * len(vehicles)))
     routing.AddDimensionWithVehicleCapacity(d_cb, 0, [v.capacity for v in vehicles], True, "Orders")
     orders_dim = routing.GetDimensionOrDie("Orders")
     for i, s in enumerate(stops):
@@ -242,6 +238,9 @@ def solve(
         routing_enums_pb2.FirstSolutionStrategy.PARALLEL_CHEAPEST_INSERTION,
         routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC,
     ]
+    # The solver runs without returning to Python, which would freeze every web request until it ends. This check never
+    # stops it; it only gives the other threads their turn.
+    routing.AddSearchMonitor(routing.solver().CustomLimit(lambda: False))
     solution, used = None, ""
     for strat in strategies:
         params = pywrapcp.DefaultRoutingSearchParameters()

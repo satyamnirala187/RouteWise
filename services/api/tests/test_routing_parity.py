@@ -8,12 +8,15 @@ assignments recorded in the spike's accepted evidence."""
 import json
 import random
 import sys
+import threading
+import time
 
 import pytest
 
 from routewise_api.config import REPO_ROOT
 from routewise_api.routing import domain as port_domain
 from routewise_api.routing import planner as port_planner
+from routewise_api.routing.matrix.base import ElementStatus, MatrixElement, Provenance, RoadMatrix
 
 from .recorded_matrix import RecordedDUProvider
 
@@ -138,3 +141,31 @@ def test_port_and_spike_agree_on_generated_rounds(spike, seed):
     s, p = both(spike, "du-fleet", rnd)
     assert p.provenance["objective"] == s.provenance["objective"]
     assert sum(r.road_distance_m for r in p.routes.values()) == sum(r.road_distance_m for r in s.routes.values())
+
+
+def test_a_running_solver_lets_the_web_requests_through():
+    """Three-order buildings do not fit riders with capacity 4, so the solver searches until its limit. Without its
+    regular return to Python, every other thread of the app would stand still that long."""
+    ids = ["start"] + [f"p{i}" for i in range(9)]
+    ok = {(a, b): MatrixElement(ElementStatus.OK, 100 + 7 * abs(i - j), 60)
+          for i, a in enumerate(ids) for j, b in enumerate(ids) if a != b}
+    matrix = RoadMatrix(ok, Provenance("test", True, "motor_scooter", ""))
+    vehicles = [port_planner.VehicleSpec(f"r{k}", 4, "start", "start") for k in range(8)]
+    stops = [port_planner.StopSpec(p, [f"{p}-{n}" for n in range(3)], f"building-{p}") for p in ids[1:]]
+    gaps, done = [], threading.Event()
+
+    def other_thread():
+        last = time.monotonic()
+        while not done.wait(0.01):
+            gaps.append(time.monotonic() - last)
+            last = time.monotonic()
+
+    t = threading.Thread(target=other_thread)
+    t.start()
+    try:
+        with pytest.raises(port_planner.PlanningError, match="No plan satisfies"):
+            port_planner.solve(vehicles, stops, matrix, time_limit_s=2)
+    finally:
+        done.set()
+        t.join()
+    assert max(gaps) < 1

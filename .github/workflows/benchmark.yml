@@ -1,0 +1,35 @@
+# Installs RouteWise with the README's commands on a virtual server with 2 GB memory, plans rounds on the real Delhi map while
+# riders and Live are in use, and shows the result in the job summary. Made-up orders and throwaway secrets only.
+name: Benchmark on a 2 GB server
+
+on:
+  pull_request:
+    paths: [deploy/**, services/api/routewise_api/planning.py, services/api/routewise_api/routing/**, services/api/requirements.lock, .github/workflows/benchmark.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: 2 GB memory, ${{ matrix.cpus }} CPU
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { cpus: [1, 2] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -qq -y age cloud-image-utils qemu-system-x86 qemu-utils
+      - run: python3 -m pip install --quiet --break-system-packages openpyxl==3.1.5 requests==2.32.5
+      - run: deploy/benchmark/vm.sh ${{ matrix.cpus }} "$BRANCH"
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+      - if: always()
+        run: cat deploy/benchmark/result-*.md >> "$GITHUB_STEP_SUMMARY" || true
