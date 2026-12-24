@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 [ ! -e .env ] || { echo "refusing: deploy/.env exists, so this is a real installation"; exit 1; }
 export COMPOSE_PROJECT_NAME=routewise-smoke   # never the volumes of a real installation
 site=https://localhost
-trap 'echo "FAILED at line $LINENO"; docker compose ps -a; docker compose logs --tail 40' ERR
+trap 'echo "FAILED at line $LINENO"; docker compose ps -a; docker compose logs --tail 40; ss -ltnp | grep -E ":(80|443) " || true' ERR
 
 ok() { echo "ok: $*"; }
 is() { [ "$2" = "$3" ] || { echo "$1: expected '$3', got '$2'"; return 1; }; ok "$1"; }

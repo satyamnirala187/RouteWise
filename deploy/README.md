@@ -146,6 +146,6 @@ docker compose run --rm app alembic downgrade OLD_REVISION
 - [ ] Every box in step 4 is ticked, and the [rehearsal](../docs/phase5/pilot/REHEARSAL.md) has passed.
 - [ ] Satty has opened `handover.age`, and `backup.key` is deleted from the server.
 - [ ] The provider's snapshots are off, or deleted within 14 days. They hold customer details that are not encrypted.
-- [ ] Start empty: `docker compose down -v`, `rm -rf .env backups backup.* handover.age`, then step 2 from `./setup.sh`, and step 3.
+- [ ] Start empty: `docker compose down -v`, `rm -rf .env backups backup.key* backup.pub handover.age`, then step 2 from `./setup.sh`, and step 3.
 
 Map data © OpenStreetMap contributors, ODbL.
