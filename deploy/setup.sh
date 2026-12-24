@@ -20,6 +20,7 @@ fi
 cp backup.key.pub backup.pub
 
 docker compose build
+docker builder prune -af >/dev/null   # more than half of the disk space, and only useful for the next build
 docker compose up -d --wait db
 docker compose run --rm -T app alembic upgrade head </dev/null
 docker compose up -d --wait

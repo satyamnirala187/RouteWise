@@ -76,7 +76,7 @@ def snapshot(points: list[Location], riders: int) -> Snapshot:
         dest = {"home": FIXTURE["home_r1"], "custom": FIXTURE["custom_r2"]}.get(kind)
         rider_snaps.append(RiderSnap(uuid.UUID(int=i + 1), f"Bench rider {i + 1}", True,
                                      "scooter" if i % 2 == 0 else "bike", cap, "office" if i % 2 == 0 else "warehouse",
-                                     1, True, kind, dest["lat"] if dest else None, dest["lng"] if dest else None))
+                                     1, 1, True, kind, dest["lat"] if dest else None, dest["lng"] if dest else None))
     orders = tuple(OrderSnap(uuid.UUID(int=10_000 + k), f"BENCH-{k:04d}", "Pending", "resolved", p.lat, p.lng,
                              None, False, None) for k, p in enumerate(points))
     depots = tuple((k, FIXTURE[k]["lat"], FIXTURE[k]["lng"]) for k in ("office", "warehouse"))

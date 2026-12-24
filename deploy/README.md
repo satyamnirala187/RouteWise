@@ -108,7 +108,7 @@ grep VERSION .env; docker compose exec app alembic current     # write both down
 ./backup.sh
 git fetch && git checkout NEW
 sed -i "s/^ROUTEWISE_VERSION=.*/ROUTEWISE_VERSION=NEW/" .env
-docker compose build app
+docker compose build app && docker builder prune -af
 docker compose run --rm app alembic upgrade head
 docker compose up -d --wait && docker compose restart caddy
 ```

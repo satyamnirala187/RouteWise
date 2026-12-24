@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 import traceback
 from collections.abc import Callable
 from datetime import datetime
@@ -96,6 +97,9 @@ SHELL_TYPES = {".js": "text/javascript", ".webmanifest": "application/manifest+j
 
 def create_app(settings: Settings | None = None, clock: Callable[[], datetime] | None = None) -> FastAPI:
     settings = settings or load_settings()
+    # Planning shares this process. With Python's 5 ms a request waits that long for its turn at every database step: a rider's
+    # status change took 0.8 s during planning, and takes 0.04 s with 0.2 ms.
+    sys.setswitchinterval(0.0002)
     app = FastAPI(title="RouteWise API", docs_url=None if settings.is_production else "/api/docs",
                   redoc_url=None, openapi_url=None if settings.is_production else "/api/openapi.json")
     engine = make_engine(settings.database_url)
