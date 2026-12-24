@@ -37,3 +37,8 @@ Command: `.venv/bin/python -m routewise_api.cli purge` (in `services/api`).
 6. **A purged round disappears from the rider's list.** It is finished and has nothing left to show.
 7. **Backups are not purged.** A backup keeps the details until it is itself deleted, so the backup period must be decided with the deployment. After restoring an old backup, run the purge again.
 8. The purge trusts the server's clock.
+
+## Owner decisions (2026-12-24)
+- Unfinished rounds keep their customer details until an admin finishes or clears them.
+- Backups: encrypted, kept 14 days, then deleted. Customer details can therefore live up to 14 days longer in a backup.
+- The nightly job is set up during hosting.
