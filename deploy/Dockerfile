@@ -5,7 +5,7 @@ RUN npm ci
 COPY apps/web ./
 RUN npx vite build && npm run check:dist
 
-FROM python:3.14.11-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
+FROM python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 ENV PYTHONDONTWRITEBYTECODE=1
 # Same folders as in the repository: the app finds apps/web/dist relative to its own files.
 WORKDIR /app/services/api
