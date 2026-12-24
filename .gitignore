@@ -49,3 +49,7 @@ apps/web/test-results/
 apps/web/playwright-report/
 *.tsbuildinfo
 *.log
+
+# Hosting: what only the server has (deploy/.env and valhalla_tiles/ are covered above)
+deploy/backups/
+deploy/backup.pub

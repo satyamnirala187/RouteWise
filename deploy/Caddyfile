@@ -1,0 +1,18 @@
+{
+	# No HTTP/3, so no UDP port has to be opened.
+	servers {
+		protocols h1 h2
+	}
+	# There is no access log. Error entries lose everything after the "?": a History search holds customer names.
+	log {
+		format filter {
+			request>uri regexp \?.* ""
+			request>headers delete
+		}
+	}
+}
+
+{$ROUTEWISE_DOMAIN} {
+	encode
+	reverse_proxy app:8000
+}

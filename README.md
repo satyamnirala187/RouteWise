@@ -14,6 +14,7 @@ docs/phase2/        Phase 2 plan, step reports and owner acceptance (accepted 19
 docs/phase3/        Phase 3 step reports, evidence and screenshots (3A and 3B committed; awaiting review; Phase 3 incomplete)
 docs/DEVELOPMENT.md how to run the app locally
 apps/web/           React + TypeScript + Tailwind frontend (Vite)
+deploy/             hosting package (Docker Compose, HTTPS, backup, restore); not deployed, see docs/phase5/hosting/
 services/api/       FastAPI backend, Alembic migrations, tests
 scripts/            local PostgreSQL (dev-db.sh) and browser tests (e2e.sh)
 spikes/routing/     Phase 0 routing spike (Python 3.14, OR-Tools) — not production code

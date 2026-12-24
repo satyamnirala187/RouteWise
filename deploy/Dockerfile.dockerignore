@@ -1,0 +1,11 @@
+# Only the two source folders are sent to the build; never .env files, local data or local builds.
+*
+!apps/web
+!services/api
+**/.env*
+**/.venv
+**/node_modules
+**/dist
+**/.e2e-dist
+**/test-results
+**/__pycache__

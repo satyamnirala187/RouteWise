@@ -1,0 +1,86 @@
+# RouteWise on one server: caddy (HTTPS) -> app (web pages, API and Valhalla in one process) -> db (PostgreSQL).
+# Install, back up, restore, roll back: docs/phase5/hosting/CHECKLIST.md
+name: routewise
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
+services:
+  caddy:
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    restart: unless-stopped
+    environment:
+      ROUTEWISE_DOMAIN: ${ROUTEWISE_DOMAIN:?set it in deploy/.env}
+    # IPv4 only: over IPv6 Docker can hide the visitor's address, and the sign-in limits count by address.
+    ports: ["0.0.0.0:80:80", "0.0.0.0:443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    networks:
+      edge: { ipv4_address: 10.87.45.2 }
+    depends_on:
+      app: { condition: service_healthy }
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  app:
+    image: routewise:${ROUTEWISE_VERSION:?set it in deploy/.env}
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    restart: unless-stopped
+    environment:
+      ROUTEWISE_ENV: production
+      ROUTEWISE_ALLOWED_ORIGINS: https://${ROUTEWISE_DOMAIN}
+      ROUTEWISE_SECRET_KEY: ${ROUTEWISE_SECRET_KEY:?set it in deploy/.env}
+      DATABASE_URL: postgresql+psycopg://routewise_app:${ROUTEWISE_DB_PASSWORD:?set it in deploy/.env}@db/routewise
+      ROUTEWISE_VALHALLA_TILES: /tiles
+      FORWARDED_ALLOW_IPS: 10.87.45.2   # caddy's fixed address: the only proxy that may say who the visitor is
+    volumes:
+      # Missing map tiles stop the start, instead of failing at the first planning run.
+      - { type: bind, source: ./valhalla_tiles, target: /tiles, read_only: true, bind: { create_host_path: false } }
+    networks: [edge, data]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 15s
+      start_period: 60s
+      start_interval: 1s
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  db:
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    restart: unless-stopped
+    # Customer rows must not reach the log: PostgreSQL quotes them in error details and failed statements.
+    command: postgres -c log_error_verbosity=terse -c log_statement=none -c log_min_error_statement=panic
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in deploy/.env}
+      ROUTEWISE_DB_PASSWORD: ${ROUTEWISE_DB_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql
+      - ./init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    networks: [data]
+    healthcheck:   # over TCP: the temporary server of the first start listens on its socket only
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 15s
+      start_period: 60s
+      start_interval: 1s
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+networks:
+  edge:
+    # Other containers get .8 to .15, so none can take caddy's address. If the server already uses 10.87.45.x, change it in all three places.
+    ipam: { config: [{ subnet: 10.87.45.0/28, ip_range: 10.87.45.8/29 }] }
+  data:
+    internal: true   # no way in from outside, and no way out
+
+volumes:
+  db:
+  caddy_data:
