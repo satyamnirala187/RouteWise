@@ -10,7 +10,7 @@ Follow the steps in order. It takes about 30 minutes. Everything runs on your se
 | Server | Ubuntu 24.04 or Debian 12 or newer, 64-bit, 2 GB memory, 10 GB free disk. Nothing else on it needs much memory |
 | Ports | **80 and 443** free, and open to the internet in the provider's panel too. Port 22 for you |
 | Address | A domain or subdomain with an **A record** to the server's IPv4 address and **no AAAA record** |
-| From Satty | One line that starts with `ssh-ed25519`: his public key |
+| From Satty | One line that starts with `ssh-ed25519`, Satty's public key |
 
 ## 1. Prepare the server
 Log in and become root with `sudo -i`. Stay root for all steps.
@@ -48,7 +48,7 @@ scp root@SERVER:/opt/routewise/deploy/backup.key routewise-backup.key
 ```
 1. **Send Satty the file `handover.age`.** It holds the RouteWise link, the admin login and a copy of the backup key. Only Satty can open it, so email or WhatsApp is fine. Never send `backup.key`, `.env` or a password itself, and never put them on GitHub.
 2. Keep `routewise-backup.key` in your password manager. **Without this key no backup can be opened.**
-3. When Satty says he could open the file, delete both from the server: `rm /opt/routewise/deploy/{backup.key,backup.key.pub,handover.age}`
+3. When Satty confirms that the file opens, delete both from the server: `rm /opt/routewise/deploy/{backup.key,backup.key.pub,handover.age}`
 
 ## 4. Test with made-up orders
 On the server, make a file with 8 orders at public places. Then copy it to your computer.

@@ -59,9 +59,12 @@ vm 'cut -d" " -f1 /proc/uptime >/root/install_end'
 vm 'cat /opt/routewise/deploy/handover.age' | age -d -i "$work/satty" >"$work/handover"
 SSH_CONFIG="$work/ssh_config" python3 measure.py "$(sed -n 's/^Password: //p' "$work/handover")" | tee "result-$cpus-cpu.md"
 
+boot() { vm 'cat /proc/sys/kernel/random/boot_id' 2>/dev/null; }
+before="$(boot)"; start=$SECONDS
 vm reboot || true
-sleep 15
-for i in $(seq 60); do curl -fsSk --max-time 3 https://localhost/api/health >/dev/null 2>&1 && break; sleep 2; done
-curl -fsSk https://localhost/api/health
+until now="$(boot)" && [ "$now" != "$before" ] && curl -fsSk --max-time 3 -o /dev/null https://localhost/api/health 2>/dev/null; do
+  [ $((SECONDS - start)) -lt 180 ] || { echo "the site did not come back after a restart"; exit 1; }
+  sleep 1
+done
+echo "- After a restart of the server the site was back by itself in $((SECONDS - start)) seconds." | tee -a "result-$cpus-cpu.md"
 vm 'swapon --noheadings --show=SIZE | grep -q 2G'
-echo "- After a restart of the server the site was back by itself, $((15 + i * 2)) seconds later at most." | tee -a "result-$cpus-cpu.md"
