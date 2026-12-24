@@ -1,5 +1,6 @@
-# Only the two source folders are sent to the build; never .env files, local data or local builds.
+# Only the two source folders and the map are sent to the build; never .env files, local data or local builds.
 *
+!deploy/map-tiles.tar.xz
 !apps/web
 !services/api
 **/.env*

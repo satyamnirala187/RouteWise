@@ -50,6 +50,8 @@ apps/web/playwright-report/
 *.tsbuildinfo
 *.log
 
-# Hosting: what only the server has (deploy/.env and valhalla_tiles/ are covered above)
+# Hosting: what only the server has (deploy/.env is covered above)
 deploy/backups/
+deploy/backup.key*
 deploy/backup.pub
+deploy/handover.age

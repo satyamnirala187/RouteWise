@@ -1,5 +1,5 @@
 # RouteWise on one server: caddy (HTTPS) -> app (web pages, API and Valhalla in one process) -> db (PostgreSQL).
-# Install, back up, restore, roll back: docs/phase5/hosting/CHECKLIST.md
+# Install, back up, restore, roll back: README.md in this folder
 name: routewise
 
 x-logging: &logging
@@ -35,11 +35,7 @@ services:
       ROUTEWISE_ALLOWED_ORIGINS: https://${ROUTEWISE_DOMAIN}
       ROUTEWISE_SECRET_KEY: ${ROUTEWISE_SECRET_KEY:?set it in deploy/.env}
       DATABASE_URL: postgresql+psycopg://routewise_app:${ROUTEWISE_DB_PASSWORD:?set it in deploy/.env}@db/routewise
-      ROUTEWISE_VALHALLA_TILES: /tiles
       FORWARDED_ALLOW_IPS: 10.87.45.2   # caddy's fixed address: the only proxy that may say who the visitor is
-    volumes:
-      # Missing map tiles stop the start, instead of failing at the first planning run.
-      - { type: bind, source: ./valhalla_tiles, target: /tiles, read_only: true, bind: { create_host_path: false } }
     networks: [edge, data]
     depends_on:
       db: { condition: service_healthy }
