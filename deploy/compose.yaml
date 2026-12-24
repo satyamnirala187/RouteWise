@@ -36,6 +36,9 @@ services:
       ROUTEWISE_SECRET_KEY: ${ROUTEWISE_SECRET_KEY:?set it in deploy/.env}
       DATABASE_URL: postgresql+psycopg://routewise_app:${ROUTEWISE_DB_PASSWORD:?set it in deploy/.env}@db/routewise
       FORWARDED_ALLOW_IPS: 10.87.45.2   # caddy's fixed address: the only proxy that may say who the visitor is
+      # Give memory back to the server after a plan, instead of keeping it for the next one.
+      MALLOC_ARENA_MAX: 2
+      MALLOC_MMAP_THRESHOLD_: 131072
     networks: [edge, data]
     depends_on:
       db: { condition: service_healthy }
