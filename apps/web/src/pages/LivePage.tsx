@@ -84,6 +84,7 @@ export default function LivePage({ onUnauthorized }: { onUnauthorized: () => voi
               <Stat name="Attention" value={String(shown.attention.length)} />
             </div>
             <Track className="h-[15px]" value={shown.totals.completed} max={shown.totals.orders} label="Completed deliveries" />
+            {shown.totals.not_delivered > 0 && <p><StatusDot tone="red">{shown.totals.not_delivered} not delivered</StatusDot></p>}
           </div>
           <div className="mt-7 grid gap-5 lg:grid-cols-[1.4fr_1fr] lg:gap-[27px]">
             <Card className="p-5" label="Riders">

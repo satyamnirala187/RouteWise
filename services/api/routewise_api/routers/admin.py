@@ -18,7 +18,7 @@ from ..deps import CurrentUser, get_db, get_now, get_settings, require_admin
 from ..history import round_label
 from ..importer import MAX_FILE_BYTES, parse_workbook
 from ..locations import LocationResult, manual_pin, resolve_link
-from ..models import Assignment, DeliveryRound, ImportBatch, Order
+from ..models import NOT_DELIVERED, Assignment, DeliveryRound, ImportBatch, Order
 from ..orders import (
     apply_location,
     next_order_code,
@@ -249,7 +249,7 @@ def add_skipped_row(round_id: uuid.UUID, row: int, body: SkippedRowIn, db: DBSes
 def list_rounds(db: DBSession = Depends(get_db, scope="function"), now: datetime = Depends(get_now)) -> list[dict]:
     rows = db.execute(
         select(DeliveryRound, func.count(Order.id),
-               func.count(Order.id).filter(Order.location_state != "resolved"))
+               func.count(Order.id).filter(Order.location_state != "resolved", Order.status != NOT_DELIVERED))
         .outerjoin(Order, Order.round_id == DeliveryRound.id)
         .group_by(DeliveryRound.id).order_by(DeliveryRound.created_at.desc())
     ).all()
@@ -298,6 +298,7 @@ class OrderPatch(BaseModel):
     instructions: str | None = Field(default=None, max_length=4000)
     clear_instructions: bool = False
     status: str | None = None
+    not_delivered_reason: str | None = Field(default=None, max_length=1000)  # required with status Not delivered
 
 
 class PinIn(BaseModel):
@@ -379,7 +380,7 @@ def edit_order(order_id: uuid.UUID, body: OrderPatch, current: CurrentUser = Dep
                db: DBSession = Depends(get_db, scope="function"),
                settings: Settings = Depends(get_settings), now: datetime = Depends(get_now)) -> dict:
     order = _locked_order(db, order_id, body.version)
-    before = _planning_fields(order)
+    before = order.status
     try:
         if body.customer_name is not None:
             order.customer_name = validate_text("name", body.customer_name, required=True)
@@ -393,10 +394,13 @@ def edit_order(order_id: uuid.UUID, body: OrderPatch, current: CurrentUser = Dep
             order.instructions = validate_text("instructions", body.instructions, required=False)
         if body.status is not None:
             set_status(order, validate_status(body.status), current.user.id, now)
+            order.not_delivered_reason = (validate_text("reason", body.not_delivered_reason, required=True)
+                                          if order.status == NOT_DELIVERED else None)
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     _bump(order, now)
-    _bump_if_planning_input_changed(db, order, before)
+    if order.status != before:   # planning input; customer text is not, and never touches any rider's confirmation either
+        bump_round_input(db, order.round_id, route=order.status != NOT_DELIVERED)
     return admin_order_view(db, order, settings)
 
 

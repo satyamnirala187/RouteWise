@@ -18,7 +18,8 @@ const phone = { width: 390, height: 844 };
 test("a whole route delivered with the server off: the queue survives reload and reopen, syncs by itself, and each change is applied once", async ({ browser }) => {
   test.setTimeout(90_000);
   const { admin, rid, routes } = await plannedRound();
-  const [a, b, c] = routes.Asha;
+  const [a, b, c, d] = routes.Asha;
+  expect(routes.Asha).toHaveLength(4);   // equal mode, the default: 8 orders, 2 riders
   const before = await ordersOf(admin, rid);
   await run(browser, async (server, ctx) => {
     let page = await ctx.newPage();
@@ -48,23 +49,25 @@ test("a whole route delivered with the server off: the queue survives reload and
     await expect(header(page)).toContainText("2 queued");
 
     await completed(page);
+    await expect(next(page)).toHaveText(d);
+    await completed(page);
     await expect(page.getByText("Return stop")).toBeVisible();   // the customer who was unavailable
     await expect(next(page)).toHaveText(b);
     await completed(page);
     await expect(page.getByText("Route complete")).toBeVisible();
-    await expect(header(page)).toContainText("3 queued");
+    await expect(header(page)).toContainText("4 queued");
     await shot(page, "offline-complete");
     expect((await ordersOf(admin, rid))[a].version).toBe(before[a].version);   // nothing has reached the server
 
     await server.start(E2E_DIST);   // no tap and no browser event: the page notices by itself
-    await expect(page.getByTestId("toast")).toContainText("3 updates saved", { timeout: 30_000 });
+    await expect(page.getByTestId("toast")).toContainText("4 updates saved", { timeout: 30_000 });
     await expect(header(page)).not.toContainText("queued");
-    await expect(page.getByText("3 / 3 delivered")).toBeVisible();
+    await expect(page.getByText("4 / 4 delivered")).toBeVisible();
     expect(await queued(page)).toEqual([]);
     const after = await ordersOf(admin, rid);
-    expect([a, b, c].map((x) => [after[x].status, after[x].version - before[x].version])).toEqual([["Completed", 1], ["Completed", 3], ["Completed", 1]]);
+    expect([a, b, c, d].map((x) => [after[x].status, after[x].version - before[x].version])).toEqual([["Completed", 1], ["Completed", 3], ["Completed", 1], ["Completed", 1]]);
     await page.reload();
-    await expect(page.getByText("3 / 3 delivered")).toBeVisible();
+    await expect(page.getByText("4 / 4 delivered")).toBeVisible();
     expect(await ordersOf(admin, rid)).toEqual(after);
   });
   await admin.ctx.dispose();

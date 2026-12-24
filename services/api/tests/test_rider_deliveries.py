@@ -12,7 +12,7 @@ from sqlalchemy import func, select, update
 from routewise_api.models import Assignment, DeliveryRound, Order, PlanOrder, User
 
 from .conftest import Browser, make_user
-from .planning_world import PUBLIC_DU, add_orders, plan_now, world  # noqa: F401  (fixture)
+from .planning_world import PUBLIC_DU, add_orders, plan_now, unissue, world  # noqa: F401  (fixture)
 from .test_planning import PRIVATE, routes, set_status
 from .test_round_setup import choose, confirm, put_rider
 
@@ -97,13 +97,15 @@ def test_postponed_and_completed_are_separate_and_mark_the_plan_out_of_date(worl
     assert view["plan"]["out_of_date"] is True and view["plan"]["version"] == 1  # not presented as re-optimized
 
 
-def test_only_the_current_plan_is_used_never_a_superseded_one(world):
+def test_only_the_current_plan_is_used_never_a_superseded_one(world, db):
     w = world
+    unissue(db, w)
     first = plan_now(w)
     assert put_rider(w.admin, w.rid, w.ids["Rider C"], version=2, capacity=1).status_code == 200
     assert confirm(w.browsers["Rider C"], w.rid).status_code == 200
     second = plan_now(w)
     assert second["version"] == 2
+    assert w.admin.send("POST", f"/api/admin/rounds/{w.rid}/issue", json={"plan_version": 2}).status_code == 200
     changed = False
     for name, route in routes(second).items():
         view = deliveries(w.browsers[name], w.rid).json()

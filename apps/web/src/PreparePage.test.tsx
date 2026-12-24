@@ -93,6 +93,34 @@ describe("Prepare page", () => {
     expect(screen.getByRole("button", { name: "Re-plan" })).toBeTruthy();
   });
 
+  it("warns before Issue when Smart left a rider without orders, and no longer after", async () => {
+    const smart = { ...PLAN, mode: "smart", routes: [...PLAN.routes, { ...PLAN.routes[0], rider_id: "b", rider: "Rohan", stops: [] }] };
+    stub({ orders: [order(1), order(2)], plan: smart });
+    open();
+    expect((await screen.findByTestId("uneven")).textContent).toContain("Smart gave Asha 2 of 2 orders and Rohan none.");
+    expect(screen.getByRole("button", { name: "Issue routes" })).toBeTruthy();   // a warning, not a block
+    cleanup();
+    stub({ orders: [order(1), order(2)], plan: { ...smart, issued_at: "2026-12-24T09:00:00Z" } });
+    open();
+    await screen.findByTestId("routes");
+    expect(screen.queryByTestId("uneven")).toBeNull();
+  });
+
+  it("closes an order as Not delivered only with a reason, and a closed order needs no pin", async () => {
+    const sent = stub({ orders: [order(1), order(2, { ...FIX, status: "Not delivered", not_delivered_reason: "Shop closed" })],
+      post: { "/orders/o1": (body) => json(200, order(1, { ...(body as object), version: 2 })) } });
+    open();
+    expect((await screen.findByRole("group", { name: "Round summary" })).textContent).toContain("2 ready");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Customer 1" }));
+    expect(screen.queryByLabelText("Reason")).toBeNull();
+    fireEvent.change(await screen.findByLabelText("Status"), { target: { value: "Not delivered" } });
+    const reason = screen.getByLabelText<HTMLInputElement>("Reason");
+    expect(reason.required).toBe(true);
+    fireEvent.change(reason, { target: { value: "Refused" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ version: 1, status: "Not delivered", not_delivered_reason: "Refused" }));
+  });
+
   it("keeps 150 orders with very long names in one scrollable table", async () => {
     const long = "Aleksandrina ".repeat(20);
     stub({ orders: Array.from({ length: 150 }, (_, i) => order(i + 1, i === 0 ? { customer_name: long } : {})) });

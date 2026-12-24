@@ -58,8 +58,8 @@ def lock_round_rider(db: DBSession, round_id: uuid.UUID, rider_id: uuid.UUID) ->
 
 def bump_round_input(db: DBSession, round_id: uuid.UUID, *, route: bool = True) -> None:
     """Record a planning-input change: `input_version` always (so any in-flight solve becomes
-    stale), and `route_version` too unless the change is a rider's own delivery progress
-    (`route=False`, used only by the rider status endpoint), which leaves the remaining saved
+    stale), and `route_version` too unless the change is a rider's own delivery progress or the
+    admin closing an order as Not delivered (`route=False`), which leave the remaining saved
     sequence usable. Every other change keeps marking the saved plan out of date."""
     values = {"input_version": DeliveryRound.input_version + 1}
     if route:

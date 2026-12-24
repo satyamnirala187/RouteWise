@@ -9,7 +9,7 @@ from __future__ import annotations
 import time
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from routewise_api.models import DeliveryRound, Order, Rider, User
 
@@ -77,6 +77,12 @@ def make_world(app, admin, db, *, points=ORDER_POINTS, riders=None, provider=Non
 @pytest.fixture
 def world(app, admin, db):
     return make_world(app, admin, db)
+
+
+def unissue(db, w):
+    """Back to before Issue, when a re-plan is still free to move orders between riders."""
+    db.execute(update(DeliveryRound).values(issued_at=None))
+    db.commit()
 
 
 def optimize(w: PlanWorld):

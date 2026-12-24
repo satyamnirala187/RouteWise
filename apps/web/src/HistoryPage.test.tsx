@@ -5,11 +5,11 @@ import HistoryPage from "./pages/HistoryPage";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const json = (status: number, body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status }));
-const A = { id: "a", label: "Today · Evening", orders: 3, completed: 2 };
-const B = { id: "b", label: "Yesterday · Morning", orders: 1, completed: 1 };
+const A = { id: "a", label: "Today · Evening", orders: 4, completed: 2, not_delivered: 1 };
+const B = { id: "b", label: "Yesterday · Morning", orders: 1, completed: 1, not_delivered: 0 };
 const rows = (id: string) => id === "a"
   ? [{ id: "1", time: "18:12", customer: "Ananya Sharma", rider: "Asha", status: "Completed" }, { id: "2", time: null, customer: "Old Customer", rider: "Rohan", status: "Completed" },
-     { id: "3", time: null, customer: "Rahul Verma", rider: null, status: "Postponed" }]
+     { id: "3", time: null, customer: "Rahul Verma", rider: null, status: "Postponed" }, { id: "5", time: null, customer: "Meera Nair", rider: "Asha", status: "Not delivered", reason: "Shop closed" }]
   : [{ id: "4", time: "09:05", customer: "Priya Singh", rider: "Asha", status: "Completed" }];
 const calls: string[] = [];
 function stub(opts: { fail?: boolean } = {}) {
@@ -30,8 +30,10 @@ describe("History page", () => {
     open();
     const table = await screen.findByTestId("deliveries");
     const body = within(table).getAllByRole("row").slice(1).map((r) => r.textContent);
-    expect(body).toEqual(["18:12Ananya SharmaRider: AshaCompleted", "—Old CustomerRider: RohanCompleted", "—Rahul VermaRider: —Postponed"]);   // a missing time or rider shows a dash
-    expect(screen.getByText("2 / 3 completed")).toBeTruthy();
+    expect(body).toEqual(["18:12Ananya SharmaRider: AshaCompleted", "—Old CustomerRider: RohanCompleted", "—Rahul VermaRider: —Postponed", "—Meera NairRider: AshaNot deliveredShop closed"]);   // a missing time or rider shows a dash
+    expect(screen.getByText("2 / 4 completed · 1 not delivered")).toBeTruthy();
+    expect(within(screen.getByTestId("rounds")).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Today · Evening4 orders · 2 completed · 1 not delivered", "Yesterday · Morning1 orders · 1 completed"]);
   });
 
   it("selecting another round loads its rows", async () => {

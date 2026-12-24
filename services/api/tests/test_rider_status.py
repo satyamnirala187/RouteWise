@@ -23,7 +23,7 @@ from .test_concurrency import _wait_for_lock_waiters
 from .test_planning import PRIVATE, routes, set_status
 from .test_planning_concurrency import Gate, Pause, _edit_committed_or_blocked, hold
 from .test_rider_deliveries import all_items, deliveries, seq_codes
-from .test_round_setup import choose, put_rider, set_depot, setup_of
+from .test_round_setup import choose, confirm, put_rider, set_depot, setup_of
 
 
 def post_status(b, order_id, status, version, op_id=None, **kw):
@@ -47,6 +47,18 @@ def update(w, name, code, status, *, expect=200):
     r = post_status(b, o["id"], status, o["version"])
     assert r.status_code == expect, r.text
     return r.json()
+
+
+def hand_over(w, leaves, takes_over):
+    """The stop rules' "A rider cannot continue", up to the re-plan."""
+    v = lambda name: setup_of(w.browsers[name], w.rid).json()["config_version"]   # noqa: E731
+    mine_now = [o for o in orders_by_code(w).values() if o["planning"]["assigned_rider_id"] == w.ids[leaves] and o["status"] == "Pending"]
+    assert put_rider(w.admin, w.rid, w.ids[takes_over], version=v(takes_over), capacity=11).status_code == 200
+    assert put_rider(w.admin, w.rid, w.ids[leaves], version=v(leaves), participating=False).status_code == 200
+    assert w.admin.send("POST", f"/api/admin/rounds/{w.rid}/locks", json={
+        "rider_id": w.ids[takes_over], "orders": [{"id": o["id"], "version": o["version"]} for o in mine_now]}).status_code == 200
+    assert confirm(w.browsers[takes_over], w.rid).status_code == 200
+    return sorted(o["order_code"] for o in mine_now)
 
 
 def round_versions(db, rid):
@@ -279,7 +291,7 @@ def _depot(w):
 
 
 def _mode(w):
-    return w.admin.send("PUT", f"/api/admin/rounds/{w.rid}/mode", json={"mode": "equal"})
+    return w.admin.send("PUT", f"/api/admin/rounds/{w.rid}/mode", json={"mode": "smart"})
 
 
 def _lock(w):
@@ -366,16 +378,14 @@ def test_a_rider_update_during_a_solve_makes_the_run_stale(world, db, app):
 
 
 def test_a_replan_moving_the_order_wins_over_the_former_owners_update(world, db, db_url, app):
-    """The commit has passed its final check and holds the round lock; the plan gives the order to
+    """Rider A has left the round. The commit has passed its final check and holds the round lock; the plan gives the order to
     Rider B. Rider A's update for that order waits for the round, then re-checks ownership and is
     refused: the former owner's change never slips through."""
     w = world
     plan_now(w)
     b, codes = mine(w, "Rider A")
     moving = codes[0]
-    o = orders_by_code(w)[moving]
-    assert w.admin.send("PUT", f"/api/admin/orders/{o['id']}/lock",
-                        json={"version": o["version"], "rider_id": w.ids["Rider B"]}).status_code == 200
+    hand_over(w, "Rider A", "Rider B")
     seen = item(deliveries(b, w.rid).json(), moving)  # Rider A still owns it and sees its current version
     gate = Gate(app.state.planning)
     run_id = optimize(w).json()["id"]
@@ -400,7 +410,7 @@ def test_a_replan_moving_the_order_wins_over_the_former_owners_update(world, db,
     assert row.status == "Pending"
     assert str(db.scalar(select(Assignment.rider_id).where(Assignment.order_id == row.id))) == w.ids["Rider B"]
     assert moving in seq_codes(deliveries(w.browsers["Rider B"], w.rid).json())
-    assert moving not in {x["order_code"] for x in all_items(deliveries(b, w.rid).json())}
+    assert deliveries(b, w.rid).status_code == 404   # Rider A left the round and holds nothing in it any more
 
 
 def test_status_updates_log_no_customer_fields(world, caplog):

@@ -1,6 +1,6 @@
 // Planning helpers for the 2C screens: bounded run polling, plain-language error guidance and
 // formatting. Nothing here touches browser storage.
-import { api, ApiError, TERMINAL_RUN_STATES, type PlanningRun, type Provenance, type RunState } from "./api";
+import { api, ApiError, TERMINAL_RUN_STATES, type Plan, type PlanningRun, type PlanRoute, type Provenance, type RunState } from "./api";
 
 export const isTerminal = (s: RunState) => TERMINAL_RUN_STATES.includes(s);
 
@@ -93,6 +93,16 @@ export const RUN_STATE_LABEL: Record<RunState, string> = {
   queued: "Waiting to start", running: "Computing road routes", succeeded: "Plan saved",
   failed: "Failed — nothing saved", stale: "Rejected — the round changed during the run", interrupted: "Interrupted — nothing saved",
 };
+
+/** Smart mode only looks for the shortest total, so one rider can get most orders while another gets none. */
+export function unevenWarning(plan: Plan): string | null {
+  const count = (r: PlanRoute) => r.stops.reduce((n, s) => n + s.orders.length, 0) + r.postponed.length + r.completed.length;
+  const total = plan.routes.reduce((n, r) => n + count(r), 0);
+  const top = plan.routes.find((r) => count(r) > total / 2);
+  const idle = plan.routes.filter((r) => count(r) === 0).map((r) => r.rider ?? "Rider");
+  if (plan.mode !== "smart" || total < 2 || !top || idle.length === 0) return null;
+  return `Smart gave ${top.rider ?? "one rider"} ${count(top)} of ${total} orders and ${idle.join(", ")} none. For an even split choose Equal in Plan options.`;
+}
 
 export const km = (m: number) => `${(m / 1000).toFixed(1)} km`;
 export const trafficFree = (s: number) => `≈ ${Math.max(1, Math.round(s / 60))} min (traffic-free estimate)`;

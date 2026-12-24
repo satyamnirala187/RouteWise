@@ -26,7 +26,7 @@ def test_migrations_upgrade_downgrade_upgrade_and_match_models(db_url):
     with eng.connect() as conn:
         diff = compare_metadata(MigrationContext.configure(conn, opts={"compare_type": True}), Base.metadata)
         assert diff == [], diff
-        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0010"
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0011"
         checks = {r[0] for r in conn.execute(text("SELECT conname FROM pg_constraint WHERE contype = 'c'"))}
         assert {"ck_orders_status", "ck_users_role", "ck_orders_resolved_has_coords"} <= checks
     command.downgrade(cfg, "base")
@@ -106,6 +106,29 @@ def test_spa_fallback_never_serves_files_outside_the_build(app):
         assert "ROUTEWISE_SECRET_KEY" not in r.text and "DATABASE_URL" not in r.text and "sqlalchemy" not in r.text, path
     assert "<title>RouteWise</title>" in c.get("/admin/import").text
     assert c.get("/api/not-a-route").status_code == 404
+
+
+def test_0011_changes_no_old_round_and_a_rollback_never_calls_a_closed_order_completed(db_url):
+    reset_schema(db_url)
+    cfg = alembic_config(db_url)
+    command.upgrade(cfg, "0010")
+    eng = create_engine(db_url)
+    with eng.begin() as conn:
+        conn.execute(text("""
+            INSERT INTO users (id, username, role, password_hash) VALUES ('00000000-0000-0000-0000-000000000001', 'a', 'admin', 'x');
+            INSERT INTO delivery_rounds (id, name, created_by) VALUES ('00000000-0000-0000-0000-000000000011', 'old', '00000000-0000-0000-0000-000000000001');
+            INSERT INTO orders (id, order_code, round_id, source_row, customer_name, product, contact, location_link, location_state)
+                VALUES (gen_random_uuid(), 'RW-1', '00000000-0000-0000-0000-000000000011', 2, 'c', 'p', '0', '', 'needs_correction')"""))
+    command.upgrade(cfg, "head")
+    with eng.begin() as conn:
+        assert conn.execute(text("SELECT mode FROM delivery_rounds")).scalar_one() == "smart"   # only new rounds start in equal mode
+        conn.execute(text("UPDATE orders SET status = 'Not delivered', not_delivered_reason = 'Shop closed'"))
+    command.downgrade(cfg, "0010")
+    with eng.connect() as conn:
+        assert conn.execute(text("SELECT status FROM orders")).scalar_one() == "Postponed"
+    eng.dispose()
+    reset_schema(db_url)
+    command.upgrade(cfg, "head")
 
 
 def test_0002_upgrades_existing_phase1_data_and_downgrades_cleanly(db_url):

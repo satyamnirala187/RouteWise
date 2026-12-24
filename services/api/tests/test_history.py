@@ -82,7 +82,7 @@ def test_counts_labels_and_rows(app, db, admin, world):
         ("Old Customer", world.rohan, "Completed", None),               # completed before the time was recorded
         ("Rahul Verma", None, "Postponed", None)])
     got = admin.get("/api/admin/history").json()
-    assert got == [{"id": str(r.id), "label": "Today · Evening", "orders": 4, "completed": 3}]
+    assert got == [{"id": str(r.id), "label": "Today · Evening", "orders": 4, "completed": 3, "not_delivered": 0}]
     body = admin.get(f"/api/admin/history/{r.id}/deliveries").json()
     assert body["round"] == got[0] and body["truncated"] is False
     assert [(x["customer"], x["rider"], x["time"], x["status"]) for x in body["rows"]] == [
@@ -93,8 +93,8 @@ def test_counts_labels_and_rows(app, db, admin, world):
 def test_nothing_about_contact_or_location_leaves_the_server(app, db, admin, world):
     r = add_round(db, world.admin_id, NOW, [("Ananya Sharma", world.asha, "Completed", NOW)])
     lst, det = admin.get("/api/admin/history"), admin.get(f"/api/admin/history/{r.id}/deliveries")
-    assert set(lst.json()[0]) == {"id", "label", "orders", "completed"}
-    assert set(det.json()) == {"round", "truncated", "rows"} and set(det.json()["rows"][0]) == {"id", "time", "customer", "rider", "status"}
+    assert set(lst.json()[0]) == {"id", "label", "orders", "completed", "not_delivered"}
+    assert set(det.json()) == {"round", "truncated", "rows"} and set(det.json()["rows"][0]) == {"id", "time", "customer", "rider", "status", "reason"}
     for text in (lst.text, det.text):
         for secret in (CONTACT, LINK, "LEAK-NOTE", "28.69", "77.21", "contact", "lat", "lng", "location", "instructions"):
             assert secret not in text, secret

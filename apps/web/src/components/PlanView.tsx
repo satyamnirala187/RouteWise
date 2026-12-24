@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { KIND_LABEL, VEHICLE_LABEL, type AdminOrder, type OriginKind, type Plan } from "../api";
-import { km, provenanceLabel, trafficFree } from "../planning";
+import { km, provenanceLabel, trafficFree, unevenWarning } from "../planning";
 import { StatusDot, type Tone } from "../ui/primitives";
 import { destinationLabel } from "./ui";
 
@@ -22,6 +22,7 @@ export default function PlanView({ plan, title, orders }: { plan: Plan; title: s
   const s = plan.summary;
   const p = plan.provenance;
   const created = new Date(plan.created_at).toLocaleString();
+  const warnings = [unevenWarning(plan), ...plan.warnings].filter((w) => w !== null);
   return (
     <section className="space-y-4" aria-label={title} data-testid="plan-view" data-version={plan.version}>
       <div>
@@ -56,8 +57,8 @@ export default function PlanView({ plan, title, orders }: { plan: Plan; title: s
         <p className="mt-1 text-xs text-rw-muted">{plan.attribution}</p>
       </div>
 
-      {plan.warnings.length > 0 && (
-        <Notice tone="amber" testId="plan-warnings" title="Warnings"><ul className="list-disc pl-5">{plan.warnings.map((w) => <li key={w}>{w}</li>)}</ul></Notice>
+      {warnings.length > 0 && (
+        <Notice tone="amber" testId="plan-warnings" title="Warnings"><ul className="list-disc pl-5">{warnings.map((w) => <li key={w}>{w}</li>)}</ul></Notice>
       )}
       {s.ownership_changes.length > 0 && (
         <Notice tone="blue" testId="ownership-changes" title="Orders that moved to another rider">

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session as DBSession
 from .config import ServiceArea
 from .importer import FIELD_LIMITS
 from .locations import LocationResult
-from .models import ORDER_STATUSES, Order
+from .models import NOT_DELIVERED, ORDER_STATUSES, Order
 
 _CONTACT_CHARS = re.compile(r"^[0-9+\-() .]+$")
 
@@ -63,7 +63,7 @@ def set_status(order: Order, status: str, user_id, now) -> None:
 
 def validate_status(value: str) -> str:
     if value not in ORDER_STATUSES:
-        raise ValueError("status must be one of Pending, Postponed, Completed")
+        raise ValueError(f"status must be one of {', '.join(ORDER_STATUSES)}")
     return value
 
 
@@ -87,6 +87,7 @@ def order_view(o: Order, area: ServiceArea, assigned_rider_id=None) -> dict:
             "in_service_area": (area.contains(o.lat, o.lng) if o.lat is not None and o.lng is not None else None),
         },
         "status": o.status,
+        "not_delivered_reason": o.not_delivered_reason,
         "version": o.version,
         "planning": {
             "locked_rider_id": str(o.locked_rider_id) if o.locked_rider_id else None,
@@ -101,6 +102,8 @@ def readiness_blockers(orders: list[Order], area: ServiceArea) -> list[dict]:
     inside the routing graph's service area. Phase 2 must call this before planning."""
     blockers = []
     for o in orders:
+        if o.status == NOT_DELIVERED:
+            continue   # closed: it needs no pin any more
         if o.location_state != "resolved" or o.lat is None or o.lng is None:
             blockers.append({"order_code": o.order_code, "reason": "location needs correction"})
         elif not area.contains(o.lat, o.lng):

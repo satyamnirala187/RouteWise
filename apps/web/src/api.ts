@@ -131,7 +131,9 @@ export async function logout(): Promise<void> {
 
 // ---- domain types
 export type Status = "Pending" | "Postponed" | "Completed";
-export const STATUSES: Status[] = ["Pending", "Postponed", "Completed"];
+/** What the admin sees and sets. A rider never sees a closed (Not delivered) order. */
+export type AdminStatus = Status | "Not delivered";
+export const STATUSES: AdminStatus[] = ["Pending", "Postponed", "Completed", "Not delivered"];
 
 export interface LocationInfo {
   state: "resolved" | "needs_correction";
@@ -153,7 +155,8 @@ export interface AdminOrder {
   instructions: string | null;
   location_link: string;
   location: LocationInfo;
-  status: Status;
+  status: AdminStatus;
+  not_delivered_reason: string | null;
   version: number;
   warning?: string;
   // Phase 2B planning inputs and current owner (no planning screens yet; 2C)
@@ -167,21 +170,21 @@ export interface AdminOrder {
   stop_group_freed?: string[];
 }
 export interface StopGroupInfo { id: string; size: number; members: string[]; }
-export interface StopGroupOrderRef { id: string; order_code: string; status: Status; version: number; }
+export interface StopGroupOrderRef { id: string; order_code: string; status: AdminStatus; version: number; }
 /** `GET /api/admin/rounds/{id}/stop-groups` (4C): existing groups and same-pin suggestions. */
 export interface StopGroupOverview {
   groups: { id: string; orders: StopGroupOrderRef[] }[];
   suggestions: { orders: (StopGroupOrderRef & { stop_group: string | null })[] }[];
 }
 
-export interface HistoryRound { id: string; label: string; orders: number; completed: number; }
-export interface HistoryDelivery { id: string; time: string | null; customer: string; rider: string | null; status: Status; }
+export interface HistoryRound { id: string; label: string; orders: number; completed: number; not_delivered: number; }
+export interface HistoryDelivery { id: string; time: string | null; customer: string; rider: string | null; status: AdminStatus; reason: string | null; }
 export interface HistoryDetail { round: HistoryRound; truncated: boolean; rows: HistoryDelivery[]; }
 export interface RoundSummary { id: string; name: string; label: string; created_at: string; orders: number; needs_pin: number; }
 export type LiveAttentionCode = "stale_route" | "run_failed" | "endpoint_outdated" | "postponed";
 export interface LiveRound {
   generated_at: string; round: { id: string; label: string };
-  totals: { orders: number; completed: number; pending: number };
+  totals: { orders: number; completed: number; pending: number; not_delivered: number };
   riders: { id: string; name: string; done: number; total: number; state: "idle" | "delivering" | "complete" }[];
   attention: { code: LiveAttentionCode; rider: string | null; count: number | null }[];
 }

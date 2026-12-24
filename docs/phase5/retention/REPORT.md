@@ -3,7 +3,7 @@
 Scope: customer details are deleted 30 days after a round is finished. One migration (`0010`: `delivery_rounds.purged_at`), no new dependency, no screen change. Not deployed, and **not scheduled yet**: nothing runs it by itself until the nightly job is set up with the deployment.
 
 ## Rule
-A round is purged when **every order is Completed** and **nothing about its orders changed for 30 days** (30 × 24 hours, to the second). A late completion or an admin edit starts the 30 days again. A round with one Pending or Postponed order is never touched, however old it is.
+A round is purged when **every order is Completed or Not delivered** (the second since PR #49; its reason is deleted with the customer details) and **nothing about its orders changed for 30 days** (30 × 24 hours, to the second). A late completion or an admin edit starts the 30 days again. A round with one Pending or Postponed order is never touched, however old it is.
 
 | Deleted | Kept |
 |---|---|

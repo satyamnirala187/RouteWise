@@ -94,7 +94,7 @@ test("admin sets Office and Warehouse with validation and conflict recovery, and
   await shot(page, "01-office-warehouse-riders");
 });
 
-test("full round: import, mixed fleet from both starts, rider confirmations, smart plan on recorded roads", async ({ page, browser }) => {
+test("full round: import, mixed fleet from both starts, rider confirmations, plan on recorded roads", async ({ page, browser }) => {
   await signIn(page, "admin_e2e");
   const admin = await Api.of(page);
   await ensureDepots(admin);
@@ -217,8 +217,7 @@ test("equal and manual modes with owner locks, first delivery, bulk assignment a
   await closeDrawer(page);
 
   await openDrawer(page, "Plan options");
-  await page.getByRole("radio", { name: /^Equal/ }).check();
-  await expect(page.getByRole("status").filter({ hasText: "Mode set to equal." })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /^Equal/ })).toBeChecked();   // how every round starts
   await optimizeButton(page).click();
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-state", "succeeded", { timeout: 60_000 });
   await expect(page.getByTestId("plan-view")).toContainText("equal mode");
@@ -469,12 +468,12 @@ test("polling stops on navigation, round switching and session expiry; stale res
     await new Promise((res) => setTimeout(res, 1500));
     await r.continue().catch(() => undefined);
   });
-  await page.getByRole("radio", { name: /^Equal/ }).check();
+  await page.getByRole("radio", { name: /^Smart/ }).check();
   await planOf(page, b);
   await page.waitForTimeout(2500);
   await expect(page.getByTestId("plan-view")).toHaveAttribute("data-version", "1");
-  await expect(page.getByRole("radio", { name: /^Smart/ })).toBeChecked();
-  await expect(page.getByText("Mode set to equal.")).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: /^Equal/ })).toBeChecked();
+  await expect(page.getByText("Mode set to smart.")).toHaveCount(0);
   await page.unroute(`**/api/admin/rounds/${a}/mode`);
 
   hold(true);
@@ -623,35 +622,35 @@ test("mode changes are saved one at a time, recover from failure and stay per ro
   const radio = (name: string) => page.getByRole("radio", { name: new RegExp(`^${name}`) });
   const serverMode = async (rid: string) => (await admin.json<{ mode: string }>(`/api/admin/rounds/${rid}/readiness`)).mode;
   const expectSaving = async () => {
-    for (const m of ["Smart", "Equal", "Manual"]) await expect(radio(m)).toBeDisabled();
+    for (const m of ["Equal", "Smart", "Manual"]) await expect(radio(m)).toBeDisabled();
     await expect(optimizeButton(page)).toBeDisabled();
     await expect(page.getByRole("button", { name: "Refresh readiness" })).toBeDisabled();
     await expect(page.getByTestId("optimize-why")).toContainText("the distribution mode is being saved");
     await expect(page.getByTestId("mode-status")).toHaveText("Saving the distribution mode…");
   };
   const expectIdle = async () => {
-    for (const m of ["Smart", "Equal", "Manual"]) await expect(radio(m)).toBeEnabled();
+    for (const m of ["Equal", "Smart", "Manual"]) await expect(radio(m)).toBeEnabled();
     await expect(optimizeButton(page)).toBeEnabled();
     await expect(page.getByTestId("mode-status")).toHaveText("");
   };
 
   await gotoTool(page, "Plan options", a);
-  await expect(radio("Smart")).toBeChecked();
+  await expect(radio("Equal")).toBeChecked();
 
   // 1. A slow save: everything that could overlap it is disabled until the server answers.
   let slow = await gate(page, `**/api/admin/rounds/${a}/mode`);
-  await radio("Equal").check();
-  await expect(radio("Equal")).toBeChecked();
+  await radio("Smart").check();
+  await expect(radio("Smart")).toBeChecked();
   await expectSaving();
   await shot(page, "24-mode-saving");
   await radio("Manual").click({ force: true }).catch(() => undefined);  // a disabled radio cannot start a second save
   expect(slow.seen).toEqual(["PUT"]);
   slow.release();
-  await expect(page.getByText("Mode set to equal.")).toBeVisible();
+  await expect(page.getByText("Mode set to smart.")).toBeVisible();
   await expectIdle();
-  await expect(radio("Equal")).toBeChecked();
+  await expect(radio("Smart")).toBeChecked();
   expect(slow.seen).toEqual(["PUT"]);
-  expect(await serverMode(a)).toBe("equal");
+  expect(await serverMode(a)).toBe("smart");
   await slow.done();
 
   // 2. A save that fails (simulated server error): the saved mode comes back, clearly reported.
@@ -660,9 +659,9 @@ test("mode changes are saved one at a time, recover from failure and stay per ro
   await expectSaving();
   slow.release({ status: 503, detail: "Simulated server error" });
   await expect(page.getByRole("alert")).toContainText("The mode was not changed: Simulated server error.");
-  await expect(radio("Equal")).toBeChecked();
+  await expect(radio("Smart")).toBeChecked();
   await expectIdle();
-  expect(await serverMode(a)).toBe("equal");
+  expect(await serverMode(a)).toBe("smart");
   await shot(page, "25-mode-save-failed");
   await slow.done();
 
@@ -671,11 +670,11 @@ test("mode changes are saved one at a time, recover from failure and stay per ro
   await radio("Manual").check();
   await expectSaving();
   await planOf(page, b);
-  await expect(radio("Smart")).toBeChecked();
+  await expect(radio("Equal")).toBeChecked();
   await expectIdle();
-  await radio("Equal").check();
-  await expect(page.getByText("Mode set to equal.")).toBeVisible();
-  expect(await serverMode(b)).toBe("equal");
+  await radio("Smart").check();
+  await expect(page.getByText("Mode set to smart.")).toBeVisible();
+  expect(await serverMode(b)).toBe("smart");
   await planOf(page, a);
   await expect(page.getByTestId("refresh-status")).toHaveText("Checking…");
   await page.waitForTimeout(500);
@@ -689,21 +688,21 @@ test("mode changes are saved one at a time, recover from failure and stay per ro
 
   // 4. A's save finishing while B is shown changes nothing on B.
   slow = await gate(page, `**/api/admin/rounds/${a}/mode`);
-  await radio("Smart").check();
+  await radio("Equal").check();
   await planOf(page, b);
-  await expect(radio("Equal")).toBeChecked();
+  await expect(radio("Smart")).toBeChecked();
   const answered = page.waitForResponse((r) => r.url().endsWith(`/api/admin/rounds/${a}/mode`));
   slow.release();
   await answered;
   await page.waitForTimeout(1500);
   await expect(roundPicker(page)).toHaveValue(b);
-  await expect(radio("Equal")).toBeChecked();
+  await expect(radio("Smart")).toBeChecked();
   await expectIdle();
-  await expect(page.getByText("Mode set to smart.")).toHaveCount(0);
+  await expect(page.getByText("Mode set to equal.")).toHaveCount(0);
   await slow.done();
   await planOf(page, a);
-  await expect(radio("Smart")).toBeChecked();
-  expect(await serverMode(a)).toBe("smart");
+  await expect(radio("Equal")).toBeChecked();
+  expect(await serverMode(a)).toBe("equal");
   await expectNoBrowserStorage(page);
   await admin.ctx.dispose();
 });

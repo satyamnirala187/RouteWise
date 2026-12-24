@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, type PlanningRun, type RunState } from "./api";
-import { FIX, isTerminal, km, pollRun, provenanceLabel, trafficFree } from "./planning";
+import { api, ApiError, type Plan, type PlanningRun, type RunState } from "./api";
+import { FIX, isTerminal, km, pollRun, provenanceLabel, trafficFree, unevenWarning } from "./planning";
 
 const run = (state: RunState): PlanningRun => ({
   id: "r1", round_id: "x", state, mode: "smart", input_version: 1, requested_at: "2026-10-18T10:00:00Z",
@@ -8,6 +8,23 @@ const run = (state: RunState): PlanningRun => ({
 });
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+describe("unevenWarning", () => {
+  const plan = (mode: string, ...counts: number[]) => ({ mode, routes: counts.map((n, i) => ({
+    rider: ["Asha", "Ravi", "Dev"][i], stops: Array.from({ length: n }, (_, k) => ({ seq: k + 1, orders: [{ id: `${i}-${k}` }] })), postponed: [], completed: [] })) }) as unknown as Plan;
+  it("warns when Smart gives one rider all or most orders and another none", () => {
+    expect(unevenWarning(plan("smart", 8, 0, 0))).toBe("Smart gave Asha 8 of 8 orders and Ravi, Dev none. For an even split choose Equal in Plan options.");
+    expect(unevenWarning(plan("smart", 1, 7, 0))).toContain("Smart gave Ravi 7 of 8 orders and Dev none.");
+  });
+  it.each([["an even split", "smart", [4, 4]], ["everybody has something", "smart", [7, 1]], ["nobody has most", "smart", [4, 4, 0]],
+    ["one order cannot be split", "smart", [1, 0]], ["the admin chose it order by order", "manual", [8, 0]], ["an empty plan", "smart", [0, 0]]])(
+    "is silent: %s", (_why, mode, counts) => { expect(unevenWarning(plan(mode, ...counts))).toBeNull(); });
+  it("a rider whose orders are all delivered already is not idle", () => {
+    const p = plan("smart", 5, 0);
+    p.routes[1].completed = [{ id: "x", order_code: "RW-9" }];
+    expect(unevenWarning(p)).toBeNull();
+  });
+});
 
 describe("pollRun", () => {
   it("stops polling as soon as the run reaches a terminal state", async () => {

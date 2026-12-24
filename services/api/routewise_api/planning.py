@@ -14,9 +14,13 @@ each committed plan records: the remaining saved sequence stays usable. Any othe
 bumps both, and the saved plan is reported out of date (see models.DeliveryRound).
 
 Statuses. Only Pending orders are planned. Postponed orders keep their existing owner and stay
-off the active sequence; Completed orders keep their history and owner. Anything that would
+off the active sequence; Completed orders keep their history and owner; Not delivered orders are
+closed and left out. Anything that would
 reset or reassign a Postponed or Completed order is refused with a coded "unsupported" error
 and nothing is changed (operational rerouting is Phase 4).
+
+After Issue the riders hold the parcels, so a plan keeps every order with its rider. An order changes
+rider only if its own rider has left the round and the admin has locked it to the new one.
 
 Lock order (shared with 2A and the Phase 1 order edits):
   configuration writes, confirmations, optimize requests, plan commits:
@@ -61,7 +65,7 @@ import re
 import threading
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from sqlalchemy import case, func, select, update
@@ -71,6 +75,7 @@ from sqlalchemy.orm import Session as DBSession
 from .config import PlanningLimits, Settings
 from .models import (
     ACTIVE_RUN_STATES,
+    NOT_DELIVERED,
     Assignment,
     DeliveryRound,
     Depot,
@@ -167,6 +172,7 @@ class Snapshot:
     depots: tuple[tuple[str, float, float], ...]
     riders: tuple[RiderSnap, ...]
     orders: tuple[OrderSnap, ...]
+    issued: bool = False  # the riders already have these routes (and the parcels)
 
     def rider_names(self) -> dict[str, str]:
         return {str(r.rider_id): r.display_name for r in self.riders}
@@ -204,7 +210,7 @@ def capture(db: DBSession, round_id: uuid.UUID) -> Snapshot:
         OrderSnap(o.id, o.order_code, o.status, o.location_state, o.lat, o.lng, o.locked_rider_id, o.first_priority,
                   owner, o.building_id)
         for o, owner in order_rows)
-    return Snapshot(round_id, rnd.input_version, rnd.mode, depots, riders, orders)
+    return Snapshot(round_id, rnd.input_version, rnd.mode, depots, riders, orders, rnd.issued_at is not None)
 
 
 def fingerprint(snap: Snapshot, secret: str) -> str:
@@ -213,6 +219,7 @@ def fingerprint(snap: Snapshot, secret: str) -> str:
     planning input and are excluded."""
     state = {
         "round": str(snap.round_id), "mode": snap.mode, "depots": snap.depots,
+        "issued": snap.issued,  # issued while a plan was being computed: that plan was free to move orders, so it is stale
         "riders": [[str(r.rider_id), r.account_active, r.vehicle, r.capacity, r.start_kind, r.config_version,
                     r.confirmed, r.endpoint_kind, r.endpoint_lat, r.endpoint_lng] for r in snap.riders],
         "orders": [[str(o.id), o.status, o.location_state, o.lat, o.lng,
@@ -268,6 +275,8 @@ def prepare(snap: Snapshot, settings: Settings) -> Prepared:
         if o.status == "Pending":
             pending.append(o)
             continue
+        if o.status == NOT_DELIVERED:
+            continue
         if o.locked_rider_id is not None and o.locked_rider_id != o.owner_rider_id:
             change.append(o.order_code)
         if o.first_priority:
@@ -300,6 +309,20 @@ def prepare(snap: Snapshot, settings: Settings) -> Prepared:
                               "back; reassigning them is not supported.", owner_gone)
     if not pending:
         raise PlanningRefused(422, "NOTHING_TO_PLAN", "There are no Pending orders to plan.")
+    if snap.issued:
+        moved = [o.order_code for o in pending if o.owner_rider_id in participating
+                 and o.locked_rider_id not in (None, o.owner_rider_id)]
+        if moved:
+            raise PlanningRefused(422, "ISSUED_ORDER_MOVED",
+                                  "The routes are issued, so these orders stay with their rider. Remove the lock that "
+                                  "names another rider.", moved)
+        orphaned = [o.order_code for o in pending if o.owner_rider_id is not None
+                    and o.owner_rider_id not in participating and o.locked_rider_id is None]
+        if orphaned:
+            raise PlanningRefused(422, "ISSUED_RIDER_LEFT",
+                                  "The routes are issued and the rider of these orders has left the round. Lock each "
+                                  "order to the rider who has the parcel now.", orphaned)
+        pending = [replace(o, locked_rider_id=o.locked_rider_id or o.owner_rider_id) for o in pending]
 
     held_count: dict[uuid.UUID, int] = {}
     for rider_id, _ in held.values():

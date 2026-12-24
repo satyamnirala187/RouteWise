@@ -137,7 +137,7 @@ class RiderSnapshot:
         return [o for o in self.orders if o.status == "Pending"]
 
     def held(self) -> int:
-        return sum(1 for o in self.orders if o.status != "Pending")
+        return sum(1 for o in self.orders if o.status in ("Postponed", "Completed"))
 
 
 def capture_rider(db: DBSession, round_id: uuid.UUID, rider_id: uuid.UUID, *, lock: bool = True) -> RiderSnapshot | None:
