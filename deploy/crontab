@@ -1,0 +1,3 @@
+# Nightly jobs, for the server user that owns /opt/routewise. Times are UTC: 21:00 is 02:30 in India.
+0 21 * * * /opt/routewise/deploy/backup.sh >> /opt/routewise/deploy/nightly.log 2>&1
+30 21 * * * cd /opt/routewise/deploy && docker compose exec -T app python -m routewise_api.cli purge >> /opt/routewise/deploy/nightly.log 2>&1

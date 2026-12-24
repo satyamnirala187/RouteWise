@@ -18,3 +18,13 @@ updates:
     directory: /
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    ignore:   # a new major version cannot read the old data folder; it needs a planned move
+      - { dependency-name: postgres, update-types: ["version-update:semver-major"] }
