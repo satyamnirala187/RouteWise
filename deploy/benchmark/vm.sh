@@ -58,3 +58,10 @@ vm 'cut -d" " -f1 /proc/uptime >/root/install_end'
 # What Satty does with the file he receives.
 vm 'cat /opt/routewise/deploy/handover.age' | age -d -i "$work/satty" >"$work/handover"
 SSH_CONFIG="$work/ssh_config" python3 measure.py "$(sed -n 's/^Password: //p' "$work/handover")" | tee "result-$cpus-cpu.md"
+
+vm reboot || true
+sleep 15
+for i in $(seq 60); do curl -fsSk --max-time 3 https://localhost/api/health >/dev/null 2>&1 && break; sleep 2; done
+curl -fsSk https://localhost/api/health
+vm 'swapon --noheadings --show=SIZE | grep -q 2G'
+echo "- After a restart of the server the site was back by itself, $((15 + i * 2)) seconds later at most." | tee -a "result-$cpus-cpu.md"

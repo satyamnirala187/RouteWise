@@ -60,6 +60,9 @@ import="$(curl "${admin[@]}" -F 'file=@/tmp/orders.xlsx;type=application/vnd.ope
 curl "${admin[@]}" -o /dev/null -X POST "$site/api/admin/imports/$import/commit"
 is "Excel import" "$(sql "SELECT count(*) FROM orders WHERE customer_name = 'Secretname'")" 1
 
+docker compose exec -T app python - 8 <test_orders.py >/tmp/test-orders.xlsx
+is "the README's test file" "$(python3 -m zipfile -l /tmp/test-orders.xlsx | grep -c worksheets/sheet1.xml)" 1
+
 # --- What must not be reachable or logged
 is "only caddy has public ports" "$(docker ps --filter label=com.docker.compose.project=$COMPOSE_PROJECT_NAME --format '{{.Label "com.docker.compose.service"}} {{.Ports}}' | grep -- '->' | cut -d' ' -f1)" caddy
 is "the app's database user is no superuser" "$(sql "SELECT rolsuper FROM pg_roles WHERE rolname = 'routewise_app'")" f
