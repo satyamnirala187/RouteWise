@@ -39,6 +39,19 @@ is "sign-in" "$(login smoke_admin "$password")" 200
 is "sign-in from another site is refused" "$(login smoke_admin "$password" https://evil.example)" 403
 docker compose exec -T app python -c 'import ortools.constraint_solver.pywrapcp; from valhalla import Actor' </dev/null; ok "routing libraries load"
 
+# --- An Excel import, through caddy and into the read-only container
+docker compose exec -T app python -c "
+import io, openpyxl, sys
+wb = openpyxl.Workbook()
+wb.active.append(['Name', 'Product', 'Contact', 'Location', 'Delivery Instructions'])
+wb.active.append(['Secretname', 'Parcel', '0000000001', 'https://www.google.com/maps?q=28.683259,77.207101', None])
+out = io.BytesIO(); wb.save(out); sys.stdout.buffer.write(out.getvalue())" </dev/null >/tmp/orders.xlsx
+curl -sSk -o /dev/null -c /tmp/jar -H "Origin: $site" -H 'Content-Type: application/json' -d "{\"username\":\"smoke_admin\",\"password\":\"$password\"}" $site/api/auth/login
+admin=(-sSk -b /tmp/jar -H "Origin: $site" -H "X-CSRF-Token: $(curl -sSk -b /tmp/jar $site/api/auth/session | jq -r .csrf_token)")
+import="$(curl "${admin[@]}" -F 'file=@/tmp/orders.xlsx;type=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' $site/api/admin/imports | jq -r .id)"
+curl "${admin[@]}" -o /dev/null -X POST "$site/api/admin/imports/$import/commit"
+is "Excel import" "$(sql "SELECT count(*) FROM orders WHERE customer_name = 'Secretname'")" 1
+
 # --- What must not be reachable or logged
 is "only caddy has public ports" "$(docker ps --filter label=com.docker.compose.project=$COMPOSE_PROJECT_NAME --format '{{.Label "com.docker.compose.service"}} {{.Ports}}' | grep -- '->' | cut -d' ' -f1)" caddy
 is "the app's database user is no superuser" "$(sql "SELECT rolsuper FROM pg_roles WHERE rolname = 'routewise_app'")" f
@@ -49,15 +62,20 @@ absent "the app sees the visitor, not caddy" 10.87.45.2 "$(grep /api/admin/histo
 docker compose stop app
 is "while the app is down" "$(code "$site/api/admin/history?q=Secretname")" 502
 docker compose start app && docker compose up -d --wait
+if sql "INSERT INTO orders (customer_name) VALUES ('Secretname')" 2>/dev/null; then echo "stored half an order"; false; fi
 log="$(docker compose logs)"
-grep -q '^caddy.*/api/admin/history' <<<"$log"; absent "a search text is in no log" Secretname "$log"
+grep -q '^db.*ERROR: .*null value' <<<"$log"
+grep -q '^caddy.*/api/admin/history' <<<"$log"; absent "a customer name is in no log" Secretname "$log"
 
 # --- Nightly jobs, exactly the lines of the crontab
-ssh-keygen -q -t ed25519 -N '' -f /tmp/backup_key && cp /tmp/backup_key.pub backup.pub
+ssh-keygen -q -t ed25519 -N '' -f /tmp/backup_key
 ssh-keygen -q -t ed25519 -N '' -f /tmp/wrong_key
 mkdir -p backups
 touch -d '15 days ago' backups/routewise-old.dump.age
 touch -d '13 days ago' backups/routewise-recent.dump.age
+if ./backup.sh; then echo "backup without a key"; false; fi
+[ -e backups/routewise-old.dump.age ]; ok "a failed backup deletes nothing"
+cp /tmp/backup_key.pub backup.pub
 grep '^[0-9]' crontab | cut -d' ' -f6- | while read -r job; do sh -c "$job" </dev/null; done
 cat nightly.log
 grep -q 'backup done' nightly.log; grep -q 'purge done: 0' nightly.log; ok "backup and purge run"
@@ -74,7 +92,7 @@ if ./restore.sh backups/damaged.age </tmp/backup_key; then echo "restored a dama
 is "a damaged backup changes nothing" "$(login smoke_later "$password")" 200
 ./restore.sh "$backup" </tmp/backup_key
 is "old sign-ins are not restored" "$(sql 'SELECT count(*) FROM sessions')" 0
-is "data from the backup is back" "$(login smoke_admin "$password")" 200
+is "data from the backup is back" "$(login smoke_admin "$password") $(sql "SELECT count(*) FROM orders WHERE customer_name = 'Secretname'")" "200 1"
 is "later data is gone" "$(login smoke_later "$password")" 401
 is "the replaced data is kept" "$(sql "SELECT count(*) FROM pg_database WHERE datname LIKE 'routewise_before_%'")" 1
 
