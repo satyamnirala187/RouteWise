@@ -22,6 +22,7 @@ from .planning_world import (
     plan_now,
     recorded_cost,
     route_points,
+    unissue,
     wait_run,
     world,  # noqa: F401  (fixture)
 )
@@ -443,6 +444,7 @@ def test_postponed_owned_by_a_removed_rider_is_unsupported(world, db):
 
 def test_completed_orders_without_owner_or_with_a_removed_owner_stay_history(world, db):
     w = world
+    unissue(db, w)
     set_status(w, "RW-P005", "Completed")  # completed before any plan: no owner
     assert lock(w, "RW-P006", "Rider C").status_code == 200  # so Rider C certainly owns an order
     first = plan_now(w)
@@ -495,18 +497,21 @@ def test_plan_history_and_out_of_date(world, clock):
     assert w.admin.get(f"/api/admin/rounds/{w.rid}/plans/9").status_code == 404
     runs = w.admin.get(f"/api/admin/rounds/{w.rid}/planning-runs").json()
     assert [r["plan_version"] for r in runs] == [2, 1] and all(r["state"] == "succeeded" for r in runs)
-    set_mode(w, "equal")
+    set_mode(w, "smart")
     assert w.admin.get(f"/api/admin/rounds/{w.rid}/plan").json()["out_of_date"] is True
 
 
-def test_replanning_reports_ownership_changes(world):
+def test_replanning_before_issue_moves_orders_and_reports_it(world, db):
     w = world
+    unissue(db, w)
+    set_mode(w, "smart")
     v1 = plan_now(w)
     set_mode(w, "equal")
     v2 = plan_now(w)
     owner1 = {o["order_code"]: r["rider"] for r in v1["routes"] for s in r["stops"] for o in s["orders"]}
     owner2 = {o["order_code"]: r["rider"] for r in v2["routes"] for s in r["stops"] for o in s["orders"]}
     moved = sorted(c for c in owner1 if owner1[c] != owner2[c])
+    assert moved   # the same change after Issue moves nothing: test_pilot_safeguards.py
     assert sorted(c["order_code"] for c in v2["summary"]["ownership_changes"]) == moved
     for c in v2["summary"]["ownership_changes"]:
         assert (c["from_rider"], c["to_rider"]) == (owner1[c["order_code"]], owner2[c["order_code"]])
@@ -569,6 +574,7 @@ def test_held_orders_use_up_their_riders_capacity(app, admin, db):
     riders = [("rider_x", "Rider X", "scooter", 2, "office", "last_stop", None),
               ("rider_y", "Rider Y", "bike", 12, "warehouse", "last_stop", None)]
     w = make_world(app, admin, db, riders=riders)
+    unissue(db, w)
     for code in ("RW-P001", "RW-P002"):
         assert lock(w, code, "Rider X").status_code == 200
     plan_now(w)
@@ -587,7 +593,7 @@ def test_readiness_explains_mode_pending_count_and_limits(world, app):
     w = world
     r = w.admin.get(f"/api/admin/rounds/{w.rid}/readiness").json()
     limits = app.state.settings.planning
-    assert r["mode"] == "smart" and r["pending_orders"] == len(w.codes)
+    assert r["mode"] == "equal" and r["pending_orders"] == len(w.codes)
     assert r["planning_limits"] == {"max_pending_orders": limits.max_pending_orders, "max_riders": limits.max_riders,
                                     "max_locations": limits.max_locations, "solve_seconds": limits.solve_seconds}
     w.admin.send("PUT", f"/api/admin/rounds/{w.rid}/mode", json={"mode": "manual"})

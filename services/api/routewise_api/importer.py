@@ -26,7 +26,8 @@ MAX_COMPRESSION_RATIO = 100
 MAX_DATA_ROWS = 1000
 MAX_COLUMNS = 30
 HEADER_SEARCH_ROWS = 10
-FIELD_LIMITS = {"name": 200, "product": 500, "contact": 40, "location": 2048, "instructions": 1000}
+FIELD_LIMITS = {"name": 200, "product": 500, "contact": 40, "location": 2048, "instructions": 1000,
+                "reason": 200}  # reason: why an order was not delivered (admin edit, not a column)
 
 REQUIRED = ("name", "product", "contact", "location")
 HEADER_ALIASES = {

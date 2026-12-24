@@ -7,8 +7,8 @@ import PlanView from "./PlanView";
 import { besidesDestination, Message, Section, type Note } from "./ui";
 
 const MODES: { mode: Mode; title: string }[] = [
-  { mode: "smart", title: "Smart" },
   { mode: "equal", title: "Equal" },
+  { mode: "smart", title: "Smart" },
   { mode: "manual", title: "Manual" },
 ];
 

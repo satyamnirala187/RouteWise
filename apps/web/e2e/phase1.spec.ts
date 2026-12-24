@@ -64,10 +64,10 @@ test("admin imports, previews, saves, fixes a pin and edits an order", async ({ 
   await page.getByRole("button", { name: "Close" }).click();
   await expect(summary).toContainText("3 ready");
 
-  // Edit status (only the three allowed values are offered).
+  // Edit status (only the allowed values are offered).
   await page.getByTestId("order-row").filter({ hasText: "Test Customer E3" }).getByRole("button", { name: /^Edit / }).click();
   const status = page.getByTestId("order-editor").getByLabel("Status");
-  await expect(status.locator("option")).toHaveText(["Pending", "Postponed", "Completed"]);
+  await expect(status.locator("option")).toHaveText(["Pending", "Postponed", "Completed", "Not delivered"]);
   await status.selectOption("Postponed");
   await page.getByTestId("order-editor").getByRole("button", { name: "Save details" }).click();
   await expect(page.getByTestId("order-editor").getByRole("status")).toHaveText("Saved.");

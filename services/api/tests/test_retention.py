@@ -15,7 +15,7 @@ from .conftest import Browser
 from .test_history import CONTACT, LINK, NOW, add_round, world  # noqa: F401  (fixture)
 
 SECOND = timedelta(seconds=1)
-SECRETS = ("Ananya", "Kabir", "Sharma-orders", "Secret product", CONTACT, LINK, "LEAK-NOTE", "28.69", "77.21", "28.7001")
+SECRETS = ("Ananya", "Kabir", "Sharma-orders", "Secret product", CONTACT, LINK, "LEAK-NOTE", "28.69", "77.21", "28.7001", "LEAK-REASON")
 
 
 def finished(db, w, at, orders=None, created=None):
@@ -46,7 +46,10 @@ def snapshot(db, rnd):
 
 
 def test_a_finished_round_loses_every_customer_detail_and_history_still_works(db, admin, world):  # noqa: F811
-    rnd = finished(db, world, NOW - KEEP)
+    at = NOW - KEEP
+    rnd = finished(db, world, at, orders=[("Ananya Sharma", world.asha, "Completed", at - timedelta(hours=1)), ("Kabir Malhotra", world.rohan, "Not delivered", None)])
+    db.scalar(select(Order).where(Order.customer_name == "Kabir Malhotra")).not_delivered_reason = "LEAK-REASON"
+    db.commit()
     text_before = everything(db)
     assert all(s in text_before for s in SECRETS)          # the check below can fail
     lst = admin.get("/api/admin/history").json()
@@ -56,10 +59,11 @@ def test_a_finished_round_loses_every_customer_detail_and_history_still_works(db
     assert purge(db, NOW) == ([(rnd.id, 2)], [])
     text_after = everything(db)
     assert [s for s in SECRETS if s in text_after] == []
-    # History: the same counts, riders, statuses and times; the order code stands where the name was.
+    # History: the same counts, riders, statuses and times; the order code stands where the name was, and the reason is gone.
+    assert lst[0]["completed"] == 1 and lst[0]["not_delivered"] == 1
     assert admin.get("/api/admin/history").json() == lst
     after = admin.get(f"/api/admin/history/{rnd.id}/deliveries").json()["rows"]
-    assert after == [r | {"customer": next(c for i, c in codes.items() if str(i) == r["id"])} for r in rows]
+    assert after == [r | {"customer": next(c for i, c in codes.items() if str(i) == r["id"]), "reason": None} for r in rows]
     code = after[0]["customer"]
     assert [r["customer"] for r in admin.get(f"/api/admin/history/{rnd.id}/deliveries", params={"q": code}).json()["rows"]] == [code]
     assert admin.get("/api/admin/history", params={"q": "ananya"}).json() == []

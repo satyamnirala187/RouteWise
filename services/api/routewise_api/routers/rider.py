@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session as DBSession
 from ..config import Settings
 from ..deps import CurrentUser, get_db, get_now, get_settings, require_rider
 from ..locations import manual_pin
-from ..models import Assignment, DeliveryRound, Depot, Order, PlanningRun, RiderEndpoint, RoundRider, RoutePlan, RouteRevision, StatusOperation
+from ..models import NOT_DELIVERED, OPEN_STATUSES, Assignment, DeliveryRound, Depot, Order, PlanningRun, RiderEndpoint, RoundRider, RoutePlan, RouteRevision, StatusOperation
 from ..orders import order_lock_options, set_status
 from .. import reroute as rr_mod
 from ..rider_routes import ORIGIN_LABELS, awaiting_recalculation, effective_route, revision_view
@@ -304,7 +304,7 @@ def my_snapshot(current: CurrentUser = Depends(require_rider), db: DBSession = D
     """What the rider's phone saves for use without a connection (step 2A): their own delivery view of the newest issued
     rounds in which they still hold a Pending or Postponed order. No coordinates of their start or destination and no
     reroute options, which need a connection anyway. It names its owner, so a phone never files it under someone else."""
-    still_open = _own_orders(current).where(Order.status != "Completed").with_only_columns(Order.round_id)
+    still_open = _own_orders(current).where(Order.status.in_(OPEN_STATUSES)).with_only_columns(Order.round_id)
     rounds = db.scalars(select(DeliveryRound.id).where(DeliveryRound.id.in_(still_open))
                         .order_by(DeliveryRound.created_at.desc(), DeliveryRound.id).limit(SNAPSHOT_ROUNDS)).all()
     return {"username": current.user.username, "rider_name": current.rider.display_name,
@@ -339,6 +339,8 @@ def _delivery_view(db: DBSession, me: uuid.UUID, round_id: uuid.UUID, settings: 
         if o.building_id:
             group_size[o.building_id] = group_size.get(o.building_id, 0) + 1
     for o in orders:
+        if o.status == NOT_DELIVERED:
+            continue   # closed by the admin: no longer the rider's work
         item = _delivery_item(o, area)
         if o.status == "Postponed":
             postponed.append(item)

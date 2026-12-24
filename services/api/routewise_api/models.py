@@ -29,7 +29,9 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-ORDER_STATUSES = ("Pending", "Postponed", "Completed")
+NOT_DELIVERED = "Not delivered"   # closed by the admin with a reason; no rider can set it, and it leaves the phone
+ORDER_STATUSES = ("Pending", "Postponed", "Completed", NOT_DELIVERED)
+OPEN_STATUSES = ("Pending", "Postponed")
 ROLES = ("admin", "rider")
 LOCATION_STATES = ("resolved", "needs_correction")
 LOCATION_SOURCES = ("place_pin", "query", "geo_uri", "short_link", "manual_pin")
@@ -143,7 +145,8 @@ class DeliveryRound(Base):
     statuses). Phase 2B compares it before committing a plan, so stale output cannot win.
 
     `route_version` (3B) increases with the same changes EXCEPT a rider's own delivery progress
-    (Pending → Completed / Postponed, Postponed → Pending through the rider endpoint). A saved
+    (Pending → Completed / Postponed, Postponed → Pending through the rider endpoint) and the admin
+    closing an order as Not delivered, which leaves the rest of every route as it was. A saved
     plan records it; the plan is out of date (not usable as a route) when they differ. Delivery
     progress therefore still makes any in-flight solve stale (`input_version`) without marking
     every rider's remaining saved sequence out of date."""
@@ -161,7 +164,7 @@ class DeliveryRound(Base):
     created_at: Mapped[datetime] = _ts()
     input_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
     route_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
-    mode: Mapped[str] = mapped_column(String(16), nullable=False, server_default=text("'smart'"))
+    mode: Mapped[str] = mapped_column(String(16), nullable=False, server_default=text("'equal'"))
     # M5: when the admin first issued the round's routes. NULL: riders see their setup, but no order and no
     # route. Never cleared, so every later plan of an issued round is live at once.
     issued_at: Mapped[datetime | None] = _ts(nullable=True)
@@ -258,7 +261,8 @@ class RiderEndpoint(Base):
 class Order(Base):
     __tablename__ = "orders"
     __table_args__ = (
-        CheckConstraint("status IN ('Pending','Postponed','Completed')", name="ck_orders_status"),
+        CheckConstraint("status IN ('Pending','Postponed','Completed','Not delivered')", name="ck_orders_status"),
+        CheckConstraint("status = 'Not delivered' OR not_delivered_reason IS NULL", name="ck_orders_reason_only_when_not_delivered"),
         CheckConstraint("location_state IN ('resolved','needs_correction')", name="ck_orders_location_state"),
         CheckConstraint(
             "location_source IS NULL OR location_source IN ('place_pin','query','geo_uri','short_link','manual_pin')",
@@ -304,6 +308,7 @@ class Order(Base):
     # 4B: when and by whom the order became Completed (NULL before 4B: unknown, never invented).
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    not_delivered_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)  # the admin's words; deleted by the purge
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
     created_at: Mapped[datetime] = _ts()
     updated_at: Mapped[datetime] = _ts()

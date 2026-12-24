@@ -11,7 +11,7 @@ import OrderEditor from "../components/OrderEditor";
 import PlanOptions from "../components/PlanOptions";
 import RoundSetup from "../components/RoundSetup";
 import { blackPill, Card, cardTitle, inputClass, PageHeader, primaryButton, quietButton, Sheet, StatusDot, Track, type Tone } from "../ui/primitives";
-import { isTerminal, km, pollRun } from "../planning";
+import { isTerminal, km, pollRun, unevenWarning } from "../planning";
 import { useErrorHandler, useRounds } from "../useRounds";
 
 const label = "text-[13px] font-bold uppercase tracking-[0.04em] text-rw-muted";
@@ -34,7 +34,7 @@ export function maskPhone(contact: string): string | null {
   const digits = contact.replace(/\D/g, "");
   return digits.length >= 8 ? `${digits.slice(0, 2)}XXX XXXXX` : null;
 }
-const needsFix = (o: AdminOrder) => o.location.state !== "resolved" || o.location.in_service_area === false;
+const needsFix = (o: AdminOrder) => o.status !== "Not delivered" && (o.location.state !== "resolved" || o.location.in_service_area === false);
 const riderReady = (r: RoundRider) => r.confirmation.state === "confirmed" && r.issues.length === 0;
 const minutes = (s: number) => Math.max(1, Math.round(s / 60));
 
@@ -247,6 +247,7 @@ export default function PreparePage({ onUnauthorized }: { onUnauthorized: () => 
               <button type="button" className={toolButton} onClick={open({ kind: "plan" })}>Plan options</button>
               <button type="button" className={toolButton} onClick={open({ kind: "office" })}>Office &amp; riders</button>
             </div>
+            {plan && !plan.issued_at && unevenWarning(plan) && <p role="alert" data-testid="uneven"><StatusDot tone="amber">{unevenWarning(plan)}</StatusDot></p>}
             {plan && <Routes plan={plan} orders={byId} stale={plan.out_of_date} onOrder={(id) => setDrawer({ kind: "order", id })} />}
             {skipped.length > 0 && <SkippedRows rows={skipped} onFix={(row) => setDrawer({ kind: "row", row })} />}
             <OrdersTable orders={list} names={names} onFix={(id) => setDrawer({ kind: "fix", id })} onOrder={(id) => setDrawer({ kind: "order", id })} />

@@ -20,7 +20,7 @@ Anybody may stop a round. Only the owner starts again. "Today's way" is how roun
 |---|---|
 | Site does not open before Issue, or Make plan fails twice | Wait 15 minutes at most, then plan today's way |
 | Site goes down after Issue | Riders carry on. The route stays on the phone for 18 hours and changes wait there. Nobody logs out |
-| A rider's phone fails | The admin reads out the stops and ticks them on paper. After the round: open the customer, Status **Completed**, **Save details** |
+| A rider's phone fails | The admin reads out the stops and ticks them on paper. After the round: open the customer, Status **Completed** or **Not delivered**, **Save details** |
 | A phone is lost | **Office & riders → Edit → Deactivate → Yes, deactivate**, and leave it so until the next day. Without internet, the lost phone can show its route for up to 18 hours. The rider goes on as in the line above, or hands the parcels over as below |
 | A rider stops | The steps below |
 
@@ -29,10 +29,10 @@ The person first, then the parcels. Rider B takes the parcels over.
 1. All other riders: online, nothing "queued".
 2. Open each Postponed customer of the rider who stopped: Status **Pending**, **Save details**.
 3. **Round setup:** raise Rider B's capacity to the new total, delivered orders included, and **Save**. Then **Remove** the rider who stopped.
-4. **Bulk assign:** lock every open order to the rider who has the parcel now, also for riders who change nothing.
+4. **Bulk assign:** lock the open customers of the rider who stopped to Rider B. All others stay with their rider by themselves.
 5. Rider B: **Confirm destination** again.
-6. Reload Prepare, press **Re-plan**. The new routes reach the phones at once.
-7. Rider B: **Recalculate my route → My current location**, because the new route starts at the office.
+6. Reload Prepare, press **Re-plan**. The new routes reach the phones at once. A customer whose new rider is not named is refused, never guessed.
+7. Every rider still on the road: **Recalculate my route → My current location**, because the new routes start at the office.
 
 ## Rollback
 | When | Do |

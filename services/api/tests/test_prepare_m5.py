@@ -7,7 +7,7 @@ from sqlalchemy import func, select, update
 from routewise_api.models import DeliveryRound, ImportBatch, Order
 
 from .conftest import HEADER, PIN, upload, xlsx
-from .planning_world import optimize, orders_by_code, plan_now, wait_run, world  # noqa: F401  (fixture)
+from .planning_world import optimize, orders_by_code, plan_now, unissue, wait_run, world  # noqa: F401  (fixture)
 from .test_concurrency import race, two_admins  # noqa: F401  (fixture)
 
 GOOD = ["Test Customer Good", "Notebook", "09876500001", PIN, None]
@@ -97,11 +97,6 @@ def test_a_skipped_row_is_completed_once_and_leaves_the_queue(admin, db):
 
 
 # ------------------------------------------------------------------ issue routes
-
-
-def unissue(db, w):
-    db.execute(update(DeliveryRound).values(issued_at=None))
-    db.commit()
 
 
 def issue(w, version):

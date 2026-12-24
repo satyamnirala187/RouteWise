@@ -17,7 +17,7 @@ Copied on 12 October 2026 from the RouteWise development package. The copies are
 
 ## Phase 5
 
-- [Pilot pack](phase5/pilot/REHEARSAL.md): rehearsal with synthetic data, [admin page](phase5/pilot/ADMIN-SOP.md), [rider page](phase5/pilot/RIDER-SOP.md), [success and failure](phase5/pilot/PILOT-CRITERIA.md) (proposed numbers), [stop rules and rollback](phase5/pilot/STOP-RULES.md). The pilot has not started
+- [Pilot pack](phase5/pilot/REHEARSAL.md): rehearsal with synthetic data, [admin page](phase5/pilot/ADMIN-SOP.md), [rider page](phase5/pilot/RIDER-SOP.md), [success and failure](phase5/pilot/PILOT-CRITERIA.md), [stop rules and rollback](phase5/pilot/STOP-RULES.md). The pilot has not started
 - [Hosting checklist](phase5/hosting/CHECKLIST.md) and [report](phase5/hosting/REPORT.md): the hosting package (merged, PR #46; not deployed)
 - [Step 2A report](phase5/step2a/REPORT.md): the rider's saved route, readable without a connection
 - [Step 2B report](phase5/step2b/REPORT.md): status changes without a connection, queued and sent once

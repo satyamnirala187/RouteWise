@@ -21,7 +21,7 @@ Stop your vehicle first. Then use the phone.
 1. Call.
 2. No answer? Press **Customer unavailable**. Keep the parcel. Go on.
 3. The customer comes back at the end as **Return stop**.
-4. Still not there? Call the office. Bring the parcel back.
+4. Still not there? Call the office. The office takes the customer off your phone. Bring the parcel back.
 
 ## No internet
 Keep working. The app says **Offline** and counts what is **queued**.

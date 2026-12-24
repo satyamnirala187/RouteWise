@@ -1,6 +1,6 @@
 """Admin-only History: the last 15 rounds, newest first, and one round's deliveries. Read-only.
 
-Returns only what the page shows: time, customer name, rider name and status. No contact number, location, link or instructions."""
+Returns only what the page shows: time, customer name, rider name, status and why an order was not delivered. No contact number, location, link or instructions."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from ..deps import get_db, get_now, require_admin
 from ..history import HISTORY_LIMIT, MAX_QUERY, MAX_ROWS, clock_time, like_pattern, round_label, round_matches
-from ..models import Assignment, DeliveryRound, Order, Rider
+from ..models import NOT_DELIVERED, Assignment, DeliveryRound, Order, Rider
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
@@ -30,16 +30,17 @@ def _latest(db: DBSession) -> list[DeliveryRound]:
     return list(db.scalars(select(DeliveryRound).order_by(DeliveryRound.created_at.desc(), DeliveryRound.id.desc()).limit(HISTORY_LIMIT)))
 
 
-def _counts(db: DBSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[int, int]]:
-    rows = db.execute(select(Order.round_id, func.count(Order.id), func.count(Order.id).filter(Order.status == "Completed"))
+def _counts(db: DBSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[int, int, int]]:
+    rows = db.execute(select(Order.round_id, func.count(Order.id), func.count(Order.id).filter(Order.status == "Completed"),
+                             func.count(Order.id).filter(Order.status == NOT_DELIVERED))
                       .where(Order.round_id.in_(ids)).group_by(Order.round_id)).all()
-    return {rid: (n, done) for rid, n, done in rows}
+    return {rid: tuple(counts) for rid, *counts in rows}
 
 
 def _round_view(r: DeliveryRound, now: datetime, counts: dict) -> dict:
     label, date_text = round_label(r.created_at, now)
-    n, done = counts.get(r.id, (0, 0))
-    return {"id": str(r.id), "label": label, "orders": n, "completed": done, "_date": date_text}
+    n, done, not_delivered = counts.get(r.id, (0, 0, 0))
+    return {"id": str(r.id), "label": label, "orders": n, "completed": done, "not_delivered": not_delivered, "_date": date_text}
 
 
 @router.get("/history")
@@ -65,7 +66,7 @@ def deliveries(round_id: uuid.UUID, q: str = Search, db: DBSession = Depends(get
     if rnd is None:  # a round outside the last 15 is not part of History
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Round not found")
     view = _round_view(rnd, now, _counts(db, [rnd.id]))
-    query = (select(Order.id, Order.customer_name, Order.status, Order.completed_at, Rider.display_name)
+    query = (select(Order.id, Order.customer_name, Order.status, Order.completed_at, Rider.display_name, Order.not_delivered_reason)
              .outerjoin(Assignment, Assignment.order_id == Order.id).outerjoin(Rider, Rider.id == Assignment.rider_id)
              .where(Order.round_id == rnd.id))
     if q and not round_matches(view["label"], view["_date"], q):
@@ -73,5 +74,5 @@ def deliveries(round_id: uuid.UUID, q: str = Search, db: DBSession = Depends(get
     rows = db.execute(query.order_by(Order.completed_at.asc().nulls_last(), Order.order_code).limit(MAX_ROWS + 1)).all()
     return {"round": {k: v for k, v in view.items() if k != "_date"},
             "truncated": len(rows) > MAX_ROWS,
-            "rows": [{"id": str(i), "time": clock_time(done_at), "customer": name, "rider": rider, "status": st}
-                     for i, name, st, done_at, rider in rows[:MAX_ROWS]]}
+            "rows": [{"id": str(i), "time": clock_time(done_at), "customer": name, "rider": rider, "status": st, "reason": reason}
+                     for i, name, st, done_at, rider, reason in rows[:MAX_ROWS]]}

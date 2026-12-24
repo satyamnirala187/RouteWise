@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from ..deps import get_db, get_now, require_admin
 from ..history import round_label
-from ..models import Assignment, DeliveryRound, Order, PlanningRun, Rider, RoundRider, RoutePlan
+from ..models import NOT_DELIVERED, OPEN_STATUSES, Assignment, DeliveryRound, Order, PlanningRun, Rider, RoundRider, RoutePlan
 from ..planning import plan_validity
 from ..riders import confirmation_state
 
@@ -32,10 +32,10 @@ def live(round_id: uuid.UUID, db: DBSession = Depends(get_db, scope="function"),
     by_status = dict(db.execute(select(Order.status, func.count(Order.id)).where(Order.round_id == round_id).group_by(Order.status)).all())
     total = sum(by_status.values())
 
-    # Per rider: orders held, completed, postponed. Orders nobody holds yet appear in the totals only.
-    held = {rid: (n, done, post) for rid, n, done, post in db.execute(
+    # Per rider: orders held, completed, postponed, still open. Orders nobody holds yet appear in the totals only.
+    held = {rid: counts for rid, *counts in db.execute(
         select(Assignment.rider_id, func.count(Order.id), func.count(Order.id).filter(Order.status == "Completed"),
-               func.count(Order.id).filter(Order.status == "Postponed"))
+               func.count(Order.id).filter(Order.status == "Postponed"), func.count(Order.id).filter(Order.status.in_(OPEN_STATUSES)))
         .join(Order, Order.id == Assignment.order_id).where(Order.round_id == round_id).group_by(Assignment.rider_id)).all()}
     unheld_postponed = db.scalar(select(func.count(Order.id)).outerjoin(Assignment, Assignment.order_id == Order.id)
                                  .where(Order.round_id == round_id, Order.status == "Postponed", Assignment.order_id.is_(None))) or 0
@@ -44,8 +44,8 @@ def live(round_id: uuid.UUID, db: DBSession = Depends(get_db, scope="function"),
 
     riders, attention = [], []
     for rid in sorted(names, key=lambda r: (names[r].lower(), str(r))):
-        n, done, post = held.get(rid, (0, 0, 0))
-        state = "idle" if n == 0 else "complete" if done == n else "delivering"
+        n, done, post, still_open = held.get(rid, (0, 0, 0, 0))
+        state = "idle" if n == 0 else "complete" if still_open == 0 else "delivering"
         riders.append({"id": str(rid), "name": names[rid], "done": done, "total": n, "state": state})
         rr = setups.get(rid)
         if rr is not None and rr.participating and confirmation_state(rr) == "outdated":
@@ -64,5 +64,6 @@ def live(round_id: uuid.UUID, db: DBSession = Depends(get_db, scope="function"),
         attention.insert(0, {"code": "run_failed", "rider": None, "count": None})
 
     return {"generated_at": now.isoformat(), "round": {"id": str(rnd.id), "label": round_label(rnd.created_at, now)[0]},
-            "totals": {"orders": total, "completed": by_status.get("Completed", 0), "pending": by_status.get("Pending", 0)},
+            "totals": {"orders": total, "completed": by_status.get("Completed", 0), "pending": by_status.get("Pending", 0),
+                       "not_delivered": by_status.get(NOT_DELIVERED, 0)},
             "riders": riders, "attention": attention}

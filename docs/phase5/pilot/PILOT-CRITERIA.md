@@ -1,8 +1,8 @@
 # Pilot: success and failure
 
-**Every number here is a proposal for the owner to change or accept.** None comes from real rounds yet. Base: the [pilot measurement plan](../../source/notion/RouteWise/10-Pilot.md).
+**Approved by the owner on 24 December 2026:** 3 rounds, 2 riders, 10 to 20 orders per round, compared with 3 normal rounds that are measured first.
 
-**Size:** 3 rounds on 3 days, 2 riders, 10 to 20 orders per round.
+The limits in the table are proposals; none comes from real rounds yet. Base: the [pilot measurement plan](../../source/notion/RouteWise/10-Pilot.md).
 
 ## Start only when
 - [ ] The [rehearsal](REHEARSAL.md) has passed on the server, GPS in the delivery area included.
@@ -49,7 +49,7 @@ One copy per round. No customer names, phone numbers or addresses. For baseline 
 | Odometer start / end | | |
 | Planned km (route card) | | |
 | Delivered / brought back, by the rider's own count | | |
-| The same two numbers in History | | |
+| Completed / not delivered in History | | |
 | Customer unavailable | | |
 | GPS: worked / tried | | |
 | Longest wait until nothing was queued | | |

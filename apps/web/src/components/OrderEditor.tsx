@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { api, ApiError, STATUSES, type AdminOrder, type RoundRider, type Status } from "../api";
+import { api, ApiError, STATUSES, type AdminOrder, type RoundRider } from "../api";
 import { blackPill, inputClass, outlinePill, StatusDot } from "../ui/primitives";
 import { mapsUrl, Message, parseCoords, type Note } from "./ui";
 
@@ -19,7 +19,8 @@ export default function OrderEditor({ order, riders = [], part, onSaved, onUnaut
     product: order.product,
     contact: order.contact,
     instructions: order.instructions ?? "",
-    status: order.status as Status,
+    status: order.status,
+    reason: order.not_delivered_reason ?? "",
   });
   const [coords, setCoords] = useState(order.location.lat != null ? `${order.location.lat}, ${order.location.lng}` : "");
   const [link, setLink] = useState(order.location_link);
@@ -57,6 +58,7 @@ export default function OrderEditor({ order, riders = [], part, onSaved, onUnaut
         product: form.product,
         contact: form.contact,
         status: form.status,
+        ...(form.status === "Not delivered" && { not_delivered_reason: form.reason }),
         ...(instructions ? { instructions } : { clear_instructions: true }),
       },
     }), "Saved.");
@@ -112,6 +114,7 @@ export default function OrderEditor({ order, riders = [], part, onSaved, onUnaut
             {STATUSES.map((s) => <option key={s}>{s}</option>)}
           </select>
         </label>
+        {form.status === "Not delivered" && <label className={label}>Reason<input className={field} value={form.reason} onChange={set("reason")} maxLength={200} required /></label>}
         <label className={label}>Delivery instructions (optional)
           <textarea className={`${field} py-2`} rows={2} value={form.instructions} onChange={set("instructions")} />
         </label>

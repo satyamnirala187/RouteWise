@@ -41,7 +41,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DBSession
 
 from .config import ServiceArea
-from .models import Order
+from .models import OPEN_STATUSES, Order
 from .riders import bump_round_input
 
 MAX_GROUP_ORDERS = 100  # orders in one "Group as one stop" request
@@ -105,8 +105,8 @@ def lock_for_pin_edit(db: DBSession, order_id: uuid.UUID) -> dict[uuid.UUID, Ord
 
 def suggestable(o: Order, area: ServiceArea) -> bool:
     """May this order be suggested for a group? The ONE rule behind the badges and the panel: a resolved
-    pin inside the service area (the gate that lets an order reach the planner), and not Completed."""
-    return valid_pin(o, area) and o.status != "Completed"
+    pin inside the service area (the gate that lets an order reach the planner), and still open."""
+    return valid_pin(o, area) and o.status in OPEN_STATUSES
 
 
 def stop_group_fields(orders: list[Order], area: ServiceArea) -> dict[uuid.UUID, dict]:

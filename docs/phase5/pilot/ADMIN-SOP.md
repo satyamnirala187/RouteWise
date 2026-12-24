@@ -5,7 +5,7 @@
 2. **Prepare → Import orders.** Problems are at the top of the list. Press **Import**.
 3. **Fix … orders** until the button is gone. Put the pin at the gate where the rider stops, and look at it with **Check this pin in Google Maps**. Under Skipped rows, press **Fix row**.
 4. **Round setup:** add each rider with vehicle, start and capacity (how many orders they can carry). Ask them to confirm in the app. Reload the page until every rider is **Ready**.
-5. **Make plan.** It looks for the shortest total distance, so one rider may get everything. For an even split: **Plan options → Equal** first.
+5. **Make plan.** It splits the orders evenly. **Plan options → Smart** looks only for the shortest total distance; if it warns that a rider has none, go back to **Equal** and **Re-plan**.
 6. **Read the routes.** To move a customer: open the customer → **Owner lock** → **Save planning** → **Re-plan**.
 7. **Issue routes.** Take a screenshot of the route cards. Hand out the parcels by these cards; each rider counts theirs.
 
@@ -15,6 +15,7 @@ Keep **Live** open. It refreshes every 30 seconds.
 | What happens | Do |
 |---|---|
 | "1 postponed" | Nothing. The customer comes back at the end of the route |
+| Nobody there at the Return stop either | Open the customer, Status **Not delivered**, write the reason, **Save details**. The rider brings the parcel back; the customer leaves the phone |
 | Wrong phone number or note | Open the customer, correct it, **Save details**. The routes stay as they are |
 | Wrong pin | The rider calls the customer. Correct the pin only if that does not help ¹ |
 | Rider pressed Completed by mistake | Open the customer, Status **Pending**, **Save details** ¹ |
@@ -23,10 +24,11 @@ Keep **Live** open. It refreshes every 30 seconds.
 
 ¹ This marks all routes as out of date.
 
-> **Never Re-plan after Issue.** The new routes reach the phones at once, and a customer can move to a rider who does not have the parcel. The only exception is in the stop rules.
+> **No Re-plan after Issue**, except in the stop rules. Every customer stays with their rider, but the new routes reach the phones at once and start at the office again. A rider who wants a better order uses **Recalculate my route**.
 
 ## After the round
 1. Every rider: "Route complete", nothing "queued".
-2. Live: Pending 0. Compare each rider's own count with **History**.
-3. Fill in the [round log](PILOT-CRITERIA.md#round-log). Delete the screenshot.
-4. **Not delivered** (still Postponed): put the customer into the next file, then set the old order to **Completed**. An open order makes the rider's phone start with the old round next time, and its customer details are never deleted. The round log keeps the true number.
+2. Live: Pending 0, nothing postponed. Close what is left as **Not delivered**, never as Completed. An open order makes the rider's phone start with this round next time, and its customer details are never deleted.
+3. Compare each rider's own count with **History**: completed and not delivered.
+4. Fill in the [round log](PILOT-CRITERIA.md#round-log). Delete the screenshot.
+5. Put the customers who were not delivered into the next file.

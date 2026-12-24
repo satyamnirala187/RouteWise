@@ -42,7 +42,7 @@ def test_a_planned_round_has_counts_progress_and_no_attention(world, clock):
     plan_now(w)
     body = live(w).json()
     assert body["generated_at"] == clock.now.isoformat()
-    assert body["totals"] == {"orders": 11, "completed": 0, "pending": 11}
+    assert body["totals"] == {"orders": 11, "completed": 0, "pending": 11, "not_delivered": 0}
     assert sum(r["total"] for r in body["riders"]) == 11 and all(r["state"] == "delivering" and r["done"] == 0 for r in body["riders"])
     assert [r["name"] for r in body["riders"]] == ["Rider A", "Rider B", "Rider C"]
     assert body["attention"] == [] and body["round"]["label"].endswith(("Morning", "Afternoon", "Evening"))
@@ -116,7 +116,7 @@ def test_a_round_with_no_plan_and_no_orders_is_empty_not_an_error(app, admin, db
     db.add(rnd)
     db.commit()
     body = admin.get(f"/api/admin/rounds/{rnd.id}/live").json()
-    assert body["totals"] == {"orders": 0, "completed": 0, "pending": 0} and body["riders"] == [] and body["attention"] == []
+    assert body["totals"] == {"orders": 0, "completed": 0, "pending": 0, "not_delivered": 0} and body["riders"] == [] and body["attention"] == []
 
 
 def test_nothing_private_leaves_the_server(world):
@@ -127,7 +127,7 @@ def test_nothing_private_leaves_the_server(world):
     resp = live(w)
     body = resp.json()
     assert set(body) == {"generated_at", "round", "totals", "riders", "attention"}
-    assert set(body["round"]) == {"id", "label"} and set(body["totals"]) == {"orders", "completed", "pending"}
+    assert set(body["round"]) == {"id", "label"} and set(body["totals"]) == {"orders", "completed", "pending", "not_delivered"}
     assert all(set(r) == {"id", "name", "done", "total", "state"} for r in body["riders"])
     assert all(set(a) == {"code", "rider", "count"} for a in body["attention"])
     for secret in ["Test Customer", "0000000", "geo:0,0", "instructions", "contact", "lat", "lng", "location", "position", "destination",

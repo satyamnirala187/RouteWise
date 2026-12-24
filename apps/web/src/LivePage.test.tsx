@@ -9,7 +9,7 @@ const json = (status: number, body: unknown) => Promise.resolve(new Response(JSO
 const ROUNDS = [{ id: "a", name: "R2", label: "Today · Evening", created_at: "", orders: 6, needs_pin: 0 }, { id: "b", name: "R1", label: "Yesterday · Morning", created_at: "", orders: 2, needs_pin: 0 }];
 const live = (id: string, over: object = {}) => ({
   generated_at: "2026-10-13T09:00:00+00:00", round: { id, label: id === "a" ? "Today · Evening" : "Yesterday · Morning" },
-  totals: id === "a" ? { orders: 6, completed: 4, pending: 1 } : { orders: 2, completed: 2, pending: 0 },
+  totals: id === "a" ? { orders: 6, completed: 4, pending: 1, not_delivered: 0 } : { orders: 2, completed: 2, pending: 0, not_delivered: 0 },
   riders: id === "a" ? [{ id: "r1", name: "Asha", done: 3, total: 3, state: "complete" }, { id: "r2", name: "Rohan", done: 1, total: 3, state: "delivering" }]
     : [{ id: "r1", name: "Asha", done: 2, total: 2, state: "complete" }],
   attention: id === "a" ? [{ code: "postponed", rider: "Rohan", count: 1 }, { code: "stale_route", rider: null, count: null }] : [], ...over,
@@ -35,6 +35,15 @@ describe("Live page", () => {
     expect(await screen.findByText("Nothing stuck")).toBeTruthy();
     expect(screen.queryByText("4 / 6")).toBeNull();
     expect(screen.getByText("All deliveries completed.")).toBeTruthy();
+  });
+
+  it("a closed order is counted as not delivered, and the round is never called fully delivered", async () => {
+    stub(() => json(200, live("a", { totals: { orders: 3, completed: 2, pending: 0, not_delivered: 1 }, attention: [], riders: [{ id: "r1", name: "Asha", done: 2, total: 3, state: "complete" }] })));
+    open();
+    expect(await screen.findByText("1 not delivered")).toBeTruthy();
+    expect(screen.getByText("2 / 3", { selector: "p" })).toBeTruthy();
+    expect(screen.getByText("Nothing stuck")).toBeTruthy();
+    expect(screen.queryByText("All deliveries completed.")).toBeNull();
   });
 
   it("a failed refresh keeps the last good numbers and shows an amber offline label with their time", async () => {

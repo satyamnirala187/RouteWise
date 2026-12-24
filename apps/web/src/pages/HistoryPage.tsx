@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { api, type HistoryDelivery, type HistoryDetail, type HistoryRound, type Status } from "../api";
+import { api, type AdminStatus, type HistoryDelivery, type HistoryDetail, type HistoryRound } from "../api";
 import { useErrorHandler } from "../useRounds";
 import { Card, cardTitle, PageHeader, quietButton, StatusDot, type Tone } from "../ui/primitives";
 
-const TONE: Record<Status, Tone> = { Completed: "green", Postponed: "amber", Pending: "blue" };
+const TONE: Record<AdminStatus, Tone> = { Completed: "green", Postponed: "amber", Pending: "blue", "Not delivered": "red" };
+const closed = (r: HistoryRound) => (r.not_delivered > 0 ? ` · ${r.not_delivered} not delivered` : "");
 const qs = (q: string) => (q ? `?q=${encodeURIComponent(q)}` : "");
 
 /** The last 15 rounds and their deliveries. Search matches customer, rider or date; the server does the filtering. */
@@ -58,7 +59,7 @@ export default function HistoryPage({ onUnauthorized }: { onUnauthorized: () => 
                     <button type="button" aria-pressed={on} onClick={() => setPicked(r.id)}
                       className={`block min-h-11 w-full rounded-[14px] border-2 px-3.5 py-2.5 text-left ${on ? "border-rw-teal bg-rw-sidebar" : "border-transparent"}`}>
                       <span className="block text-[17px] font-extrabold tracking-[-0.02em]">{r.label}</span>
-                      <span className="block text-[15px] text-rw-muted">{r.orders} orders · {r.completed} completed</span>
+                      <span className="block text-[15px] text-rw-muted">{r.orders} orders · {r.completed} completed{closed(r)}</span>
                     </button>
                   </li>
                 );
@@ -71,7 +72,7 @@ export default function HistoryPage({ onUnauthorized }: { onUnauthorized: () => 
               <>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className={cardTitle}>{current.label}</h2>
-                  <StatusDot tone={current.completed === current.orders ? "green" : "amber"}>{current.completed} / {current.orders} completed</StatusDot>
+                  <StatusDot tone={current.completed === current.orders ? "green" : "amber"}>{current.completed} / {current.orders} completed{closed(current)}</StatusDot>
                 </div>
                 {shown ? <Deliveries detail={shown} /> : !error && <p role="status" className="mt-3 text-rw-muted">Loading…</p>}
               </>
@@ -89,7 +90,7 @@ function Deliveries({ detail }: { detail: HistoryDetail }) {
       <td className="py-3 pr-3 text-[17px] font-bold text-rw-muted max-md:p-0">{d.time ?? "—"}</td>
       <td className="py-3 pr-3 text-[17px] font-extrabold max-md:p-0">{d.customer}</td>
       <td className="py-3 pr-3 text-[15px] text-rw-muted max-md:col-start-2 max-md:row-start-2 max-md:p-0"><span className="sr-only md:hidden">Rider: </span>{d.rider ?? "—"}</td>
-      <td className="py-3 text-base max-md:col-start-3 max-md:row-start-1 max-md:p-0"><StatusDot tone={TONE[d.status]}>{d.status}</StatusDot></td>
+      <td className="py-3 text-base max-md:col-start-3 max-md:row-start-1 max-md:p-0"><StatusDot tone={TONE[d.status]}>{d.status}</StatusDot>{d.reason && <span className="block max-w-[260px] break-words text-[15px] text-rw-muted">{d.reason}</span>}</td>
     </tr>
   );
   return (

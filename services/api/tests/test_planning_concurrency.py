@@ -100,7 +100,7 @@ def _capacity(w):
 
 
 def _mode(w):
-    return w.admin.send("PUT", f"/api/admin/rounds/{w.rid}/mode", json={"mode": "equal"})
+    return w.admin.send("PUT", f"/api/admin/rounds/{w.rid}/mode", json={"mode": "smart"})
 
 
 def _deactivate(w):
@@ -338,7 +338,7 @@ def test_a_failed_commit_rolls_back_completely(world, db, app, monkeypatch):
         raise RuntimeError("simulated failure after writing")
 
     monkeypatch.setattr(planning_mod, "commit_plan", explode)
-    w.admin.send("PUT", f"/api/admin/rounds/{w.rid}/mode", json={"mode": "equal"})
+    w.admin.send("PUT", f"/api/admin/rounds/{w.rid}/mode", json={"mode": "smart"})
     run = wait_run(w, optimize(w).json()["id"])
     assert run["state"] == "failed" and run["error"]["code"] == "INTERNAL"
     assert plans(db, w.rid) == [(1, True)] and owners(w) == before
