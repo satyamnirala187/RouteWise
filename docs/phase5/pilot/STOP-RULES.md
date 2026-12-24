@@ -40,8 +40,8 @@ The person first, then the parcels. Rider B takes the parcels over.
 | Before Issue | Nothing has reached a phone. Leave the round and plan today's way |
 | During a round | **No update and no restore.** A restore loses every status since the last backup |
 | After the round | Check that nothing is "queued" on any phone, compare the riders' counts with History, run `./backup.sh`. Then one of the lines below |
-| Trouble began with an update | [Hosting checklist](../hosting/CHECKLIST.md), section 7 |
-| Data is damaged | Section 5: restore, then enter from paper what happened since that backup |
+| Trouble began with an update | [Server README](../../../deploy/README.md), step 8 |
+| Data is damaged | Step 6 of the server README: restore, then enter from paper what happened since that backup |
 | Cause unknown | `docker compose down`, and work today's way |
 
 ## Start again only when

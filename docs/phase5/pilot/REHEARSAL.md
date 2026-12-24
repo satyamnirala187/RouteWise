@@ -1,6 +1,6 @@
 # Pilot rehearsal (synthetic data only)
 
-Run it on the real server, after sections 1 to 5 of the [hosting checklist](../hosting/CHECKLIST.md). You need the admin's laptop and two phones with mobile data.
+Run it on the real server, after steps 1 to 4 of the [server README](../../../deploy/README.md). You need the admin's laptop and two phones with mobile data.
 
 The customers are made up and the places are public: nobody is called or visited. A desk is enough, except for step 11, which needs the delivery area.
 
@@ -18,7 +18,7 @@ book.active['B3'] = None
 book.active['D5'] = None
 book.save('rehearsal-orders.xlsx')"
 ```
-- [ ] Admin: in **Office & riders**, Office, Warehouse and two riders named `Test Rider A` and `Test Rider B` are set, as in section 4 of the hosting checklist.
+- [ ] Admin: in **Office & riders**, Office, Warehouse and two riders named `Test Rider A` and `Test Rider B` are set, as in step 4 of the server README.
 - [ ] Every order of an older round is Completed or Not delivered: a phone starts with the oldest unfinished round.
 - [ ] Both phones: the site is open in Chrome and the test rider is logged in.
 
@@ -45,7 +45,7 @@ book.save('rehearsal-orders.xlsx')"
 | 15 | **History**, then search `Test Rider B` | "7 / 8 completed · 1 not delivered", the reason under that customer, the right rider for each; the search leaves Rider B's four | ☐ |
 
 ## Two drills
-Make a new round with `synthetic-orders.xlsx` from the hosting checklist (nothing to fix), up to step 7.
+Make a new round with `test-orders.xlsx` from step 4 of the server README (nothing to fix), up to step 7.
 - [ ] **Site down:** server `docker compose stop app`. Both riders can still open their route and complete a stop. The admin names Rider B's next stop from the screenshot. Then `docker compose start app`: Live shows both stops.
 - [ ] **A rider cannot continue:** follow the steps in the [stop rules](STOP-RULES.md#a-rider-cannot-continue). Rider B ends with all open customers. Before that, press **Plan options → Smart**, then **Re-plan**: every customer is still with the same rider.
 

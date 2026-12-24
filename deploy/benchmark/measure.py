@@ -96,7 +96,7 @@ class Traffic:
         return out
 
     def rider(self, c: Client):
-        order = c("GET", "/api/rider/orders")[0]
+        order = c("GET", f"/api/rider/rounds/{self.live_rid}/deliveries")["sequence"][0]["orders"][0]
         while not self.stop.wait(0.5):
             status = "Postponed" if order["status"] == "Pending" else "Pending"
             order = self.timed("Rider changes a status", lambda: c("POST", f"/api/rider/orders/{order['id']}/status",
