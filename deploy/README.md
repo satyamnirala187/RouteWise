@@ -13,7 +13,11 @@ Follow the steps in order. It takes about 30 minutes. Everything runs on your se
 | From Satty | One line that starts with `ssh-ed25519`, Satty's public key |
 
 ## 1. Prepare the server
-Log in and become root with `sudo -i`. Stay root for all steps.
+Log in as root: `ssh root@SERVER`. If your server only lets you in with another name, do this once as that user, and then log in as root:
+```
+sudo mkdir -p /root/.ssh && sudo cp ~/.ssh/authorized_keys /root/.ssh/authorized_keys
+```
+Then, as root:
 ```bash
 apt-get update && apt-get install -y age ca-certificates cron curl git openssl
 curl -fsSL https://get.docker.com | sh
