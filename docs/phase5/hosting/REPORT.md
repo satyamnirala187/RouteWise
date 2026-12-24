@@ -27,7 +27,13 @@ Everything needed to run RouteWise on one rented server, in `deploy/`. **Nothing
 - Address over IPv4 only: over IPv6 Docker can hide the visitor's address, and 20 wrong passwords by a stranger could then lock everybody out.
 
 ## Verification
-VERIFICATION
+There is no Docker on the Mac, so GitHub CI builds and starts the real package on every pull request, with throwaway secrets (about 2 minutes). 29 checks passed on 2026-12-24:
+- **Start**: refuses without map tiles; migrations; http to https; security headers; API docs off; sign-in, and refusal from another site; Excel import; routing libraries load.
+- **Closed**: only Caddy has public ports; the database user is no superuser; a visitor cannot invent an address.
+- **Logs**: a customer name was imported, searched for, searched for while the app was down, and put into a failing database statement. It is in none of the three logs.
+- **Nightly jobs**: the exact lines of the `crontab` ran. The backup is encrypted, a 15-day-old file is deleted, a 13-day-old one stays, and a failed backup deletes nothing.
+- **Restore**: a wrong key and a damaged file change nothing; the right key brings the order back, removes later data and ends all sign-ins.
+- **Rollback**: switching between two releases without building. Both were the same code under two names. Undoing a database change is covered by the existing migration tests (up, down, up), not in the containers.
 
 ## Not tested yet
 Only the real server can show these; they are steps in the checklist:
