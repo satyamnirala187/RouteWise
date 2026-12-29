@@ -2,7 +2,7 @@
 
 **Approved by the owner on 24 December 2026:** 3 rounds, 2 riders, 10 to 20 orders per round, compared with 3 normal rounds that are measured first.
 
-**Approved by the owner on 29 December 2026:** every limit in the table and the rule for Passed. The rule for Failed is still a proposal. No limit comes from real rounds yet. Base: the [pilot measurement plan](../../source/notion/RouteWise/10-Pilot.md).
+**Approved by the owner on 29 December 2026:** every limit in the table and the rules under Result. No limit comes from real rounds yet. Base: the [pilot measurement plan](../../source/notion/RouteWise/10-Pilot.md).
 
 ## Start only when
 - [ ] The [rehearsal](REHEARSAL.md) has passed on the server, GPS in the delivery area included.
@@ -26,18 +26,16 @@
 | | Without GPS: **Recalculate my route** from the last completed stop, or from the start before the first delivery | Whole pilot: works every time | – |
 | **Sync** | Statuses lost, doubled or changed by themselves | **0** | **1: stop the pilot** |
 | | Connection back and app open, until nothing is queued | 1 minute or less | More than 5 minutes |
-| **Admin effort** | Calls about the app | Up to 1 per rider and round | More than 3 per rider and round |
-| | Admin manages with the one-page SOP alone | Rounds 2 and 3 | Rounds 2 and 3: needs other help |
-| **Route quality** | Driven km per delivered order | Recorded, no limit | More than 1.1 × baseline, never the only reason |
-| | Driven km against planned km | Recorded, no limit | More than 1.5 ×, never the only reason |
+| **Admin effort** | Calls about the app. A report that the location failed does not count | Up to 1 per rider and round | More than 3 per rider and round |
+| | Admin manages with the one-page SOP alone | Rounds 2 and 3 | Needs other help in both rounds 2 and 3 |
+| **Route quality** | Driven km per delivered order | Recorded, never counts | – |
+| | Driven km against planned km | Recorded, never counts | – |
 | | Stops a rider takes out of order | Up to 1 in 10 | More than 1 in 4 |
 
 ## Result
-- **Passed:** both zeros hold in all rounds, and every other Success limit is met in at least 2 of 3.
-- **Failed:** the pilot was stopped, or the same Failure limit, driven km excepted, was reached in 2 rounds.
-- **Anything else:** repair, rehearse, run one more round.
-
-**Limits that name their rounds** count in all of those rounds, for Passed and for Failed. **Whole pilot** is counted once, over all 3 rounds.
+- **Passed:** both zeros hold in all rounds, and every other Success limit is met in at least 2 of 3. A limit that names its rounds must be met in all of those; **whole pilot** is counted once, over all 3 rounds.
+- **Failed:** the pilot was stopped, or the same Failure limit was reached in 2 rounds.
+- **Anything else:** repair, rehearse, run one more round. This includes the two Failure limits that are judged only once: round time in round 3, and GPS over the whole pilot.
 
 The owner decides. Three rounds show whether RouteWise is usable, not how much it saves.
 
