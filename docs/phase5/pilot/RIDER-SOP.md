@@ -33,6 +33,8 @@ Press **Recalculate my route**, then **My current location**. You need internet.
 
 The app reads your location only when you press this button.
 
+**My current location** does not work, also the second time? Under **Recalculate my route**, press **My last stop**. Before your first delivery, press your start (**Office** or **Warehouse**). Then tell the office.
+
 ## At the end
 "Route complete" and nothing **queued**? Tell the office how many you delivered. Bring back the other parcels.
 

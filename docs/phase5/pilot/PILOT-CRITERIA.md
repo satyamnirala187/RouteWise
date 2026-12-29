@@ -2,7 +2,7 @@
 
 **Approved by the owner on 24 December 2026:** 3 rounds, 2 riders, 10 to 20 orders per round, compared with 3 normal rounds that are measured first.
 
-**Approved by the owner on 29 December 2026:** the two zeros, every Success limit and the rule for Passed. The other Failure limits and the rule for Failed are still proposals. No limit comes from real rounds yet. Base: the [pilot measurement plan](../../source/notion/RouteWise/10-Pilot.md).
+**Approved by the owner on 29 December 2026:** every limit in the table and the rule for Passed. The rule for Failed is still a proposal. No limit comes from real rounds yet. Base: the [pilot measurement plan](../../source/notion/RouteWise/10-Pilot.md).
 
 ## Start only when
 - [ ] The [rehearsal](REHEARSAL.md) has passed on the server, GPS in the delivery area included.
@@ -14,7 +14,7 @@
 **Before each round:** `./backup.sh`, then copy the backups to the Mac. **Every week:** read `nightly.log`.
 
 ## Criteria
-| | Measure | Success (approved) | Failure (proposal, except the two zeros) |
+| | Measure | Success | Failure |
 |---|---|---|---|
 | **Time** | Office time: opening the Excel file to Issue, without waiting for riders | Rounds 2 and 3: up to 1.25 × baseline | Rounds 2 and 3: more than 1.5 × baseline |
 | | Make plan | 30 seconds or less | More than 2 minutes |
@@ -22,20 +22,22 @@
 | **Errors** | App shows a wrong place or a wrong customer | **0** | **1: stop the pilot** |
 | | Wrong pins found on the road | Up to 1 in 20 orders | More than 1 in 10 |
 | | Wrong taps the admin corrects | Up to 1 per round | More than 3 per round |
-| **GPS** | "My current location" works outdoors within two tries. Each rider tries twice per round | 8 of 10 or better | Below 7 of 10 |
-| | Without GPS: **Recalculate my route** from the last stop or the start | Works every time | – |
+| **GPS** | "My current location" works outdoors at the first or second press. Each rider tries twice per round | Whole pilot: at least 10 of 12 tries | Whole pilot: below 7 of 10, that is 8 or fewer of 12 |
+| | Without GPS: **Recalculate my route** from the last completed stop, or from the start before the first delivery | Whole pilot: works every time | – |
 | **Sync** | Statuses lost, doubled or changed by themselves | **0** | **1: stop the pilot** |
 | | Connection back and app open, until nothing is queued | 1 minute or less | More than 5 minutes |
 | **Admin effort** | Calls about the app | Up to 1 per rider and round | More than 3 per rider and round |
-| | Admin manages with the one-page SOP alone | Rounds 2 and 3 | Not in round 3 |
+| | Admin manages with the one-page SOP alone | Rounds 2 and 3 | Rounds 2 and 3: needs other help |
 | **Route quality** | Driven km per delivered order | Recorded, no limit | More than 1.1 × baseline, never the only reason |
 | | Driven km against planned km | Recorded, no limit | More than 1.5 ×, never the only reason |
 | | Stops a rider takes out of order | Up to 1 in 10 | More than 1 in 4 |
 
 ## Result
-- **Passed:** both zeros hold in all rounds, and every other Success limit is met in at least 2 of 3. A limit that names its rounds must be met in those rounds.
+- **Passed:** both zeros hold in all rounds, and every other Success limit is met in at least 2 of 3.
 - **Failed:** the pilot was stopped, or the same Failure limit, driven km excepted, was reached in 2 rounds.
 - **Anything else:** repair, rehearse, run one more round.
+
+**Limits that name their rounds** count in all of those rounds, for Passed and for Failed. **Whole pilot** is counted once, over all 3 rounds.
 
 The owner decides. Three rounds show whether RouteWise is usable, not how much it saves.
 
