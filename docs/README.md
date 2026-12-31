@@ -1,5 +1,7 @@
 # Documentation index
 
+The current state is under [Status](../README.md#status) in the main README. Reports and acceptance records describe the state on their own date, so older ones still say "not deployed" or "no offline queue".
+
 ## Source package (verbatim copy, do not edit)
 
 Copied on 12 October 2026 from the RouteWise development package. The copies are byte-identical to the originals, and the originals were not modified (SHA-256 checksums matched before and after Phase 0 work). Not copied: the ZIP bundles, ChatGPT project seed files and Notion QA screenshots, which are not needed for development.
@@ -12,19 +14,19 @@ Copied on 12 October 2026 from the RouteWise development package. The copies are
 
 ## Security
 
-- [Security review before publication](SECURITY-REVIEW.md) (19 Oct 2026) and the [security policy](../SECURITY.md). The repository is public; the app is not deployed or production-ready
+- [Security review before publication](SECURITY-REVIEW.md) (19 Oct 2026) and the [security policy](../SECURITY.md). The repository is public; the app is deployed for synthetic-data testing only and is not production-ready
 - [Security follow-up: dependency-audit failures, 22 Oct 2026](security-followup/2026-10-22-dependency-audit.md): the findings, the exact `vite` and `certifi` updates, validation and the original failed CI logs (kept as historical evidence).
 
 ## Phase 5
 
 - [Pilot pack](phase5/pilot/REHEARSAL.md): rehearsal with synthetic data, [admin page](phase5/pilot/ADMIN-SOP.md), [rider page](phase5/pilot/RIDER-SOP.md), [success and failure](phase5/pilot/PILOT-CRITERIA.md), [stop rules and rollback](phase5/pilot/STOP-RULES.md). The pilot has not started
-- [Server README](../deploy/README.md) for the friend who hosts RouteWise, [report](phase5/hosting/REPORT.md) and [benchmark on a 2 GB server](phase5/hosting/BENCHMARK-2GB.md) (not deployed)
+- [Server README](../deploy/README.md) for the friend who hosts RouteWise, [report](phase5/hosting/REPORT.md) and [benchmark on a 2 GB server](phase5/hosting/BENCHMARK-2GB.md). Synthetic data only until the owner approves real customers
 - [Step 2A report](phase5/step2a/REPORT.md): the rider's saved route, readable without a connection
 - [Step 2B report](phase5/step2b/REPORT.md): status changes without a connection, queued and sent once
 - [Security recheck before hosting](phase5/security/REPORT.md): six fixes, and what hosting must set (awaiting owner review)
-- [30-day customer-data purge](phase5/retention/REPORT.md): customer details deleted 30 days after a round is finished (merged, PR #44; not scheduled yet)
+- [30-day customer-data purge](phase5/retention/REPORT.md): customer details deleted 30 days after a round is finished (merged, PR #44; the hosting package runs it every night)
 - [UI cleanup before hosting](phase5/ui-cleanup/REPORT.md): shorter rider and admin screens (merged, PR #43)
-- [Step 5A-1 report](phase5/STEP-5A1-REPORT.md): the offline app shell: a service worker that caches only the public shell (HTML, hashed JS/CSS, manifest, icons), opens the app and deep links without a connection, and shows "Connect to load your deliveries" when the server cannot be reached (not a sign-out). **Deliveries are not available offline** (5A-2). Verified in Chromium against the built app served by FastAPI with a really stopped server; **not** checked on a phone. Implemented and awaiting review; nothing deployed
+- [Step 5A-1 report](phase5/STEP-5A1-REPORT.md): the offline app shell: a service worker that caches only the public shell (HTML, hashed JS/CSS, manifest, icons), opens the app and deep links without a connection, and shows "Connect to load your deliveries" when the server cannot be reached (not a sign-out). The shell itself holds no deliveries; steps 2A and 2B above added them. Verified in Chromium against the built app served by FastAPI with a really stopped server; **not** checked on a phone. Merged
 
 ## Phase 4 (accepted 28 Oct 2026 for local development)
 

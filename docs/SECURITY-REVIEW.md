@@ -1,6 +1,6 @@
 # Security review before publication
 
-*Newer: [security recheck before hosting](phase5/security/REPORT.md) (December 2026).*
+*This page describes 19 October 2026 and is kept as a record. Since then RouteWise has been deployed for synthetic-data testing only ([security policy](../SECURITY.md)). Newer: [security recheck before hosting](phase5/security/REPORT.md) (December 2026).*
 
 **Date:** 19 October 2026 · **Prepared by:** Claude Code · **Repository:** https://github.com/satyamnirala187/RouteWise (made **public** on 19 October 2026, with the owner's authorization).
 

@@ -1,6 +1,6 @@
 # Hosting package
 
-Everything needed to run RouteWise on one server with 2 GB memory, in `deploy/`. **Nothing is deployed.** The friend hosts it himself, with full access (owner, 2026-12-24). His only document: [deploy/README.md](../../../deploy/README.md). Measured: [benchmark on a 2 GB server](BENCHMARK-2GB.md).
+Everything needed to run RouteWise on one server with 2 GB memory, in `deploy/`. RouteWise is deployed for **synthetic-data testing only**, not for real customers (owner, 2026-12-31). The friend hosts it himself, with full access (owner, 2026-12-24). His only document: [deploy/README.md](../../../deploy/README.md). Measured: [benchmark on a 2 GB server](BENCHMARK-2GB.md).
 
 ## Your part (Satty)
 **1. Before the friend starts**, on the Mac. The first line makes a key that opens the handover file; it stays on the Mac. The second shows its public half:
