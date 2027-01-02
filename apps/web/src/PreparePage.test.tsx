@@ -6,9 +6,9 @@ import PreparePage, { maskPhone } from "./pages/PreparePage";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const json = (status: number, body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status }));
-const ROUND = { id: "r1", name: "Import", label: "Today · Evening", created_at: "", orders: 3, needs_pin: 1 };
+const ROUND = { id: "r1", name: "Import", label: "Today · Evening", created_at: "", place: "A", orders: 3, needs_pin: 1 };
 const order = (i: number, over: object = {}) => ({
-  id: `o${i}`, order_code: `RW-${i}`, round_id: "r1", source_row: i, customer_name: `Customer ${i}`, product: `Product ${i}`, contact: "9876543210",
+  id: `o${i}`, order_code: `RW-${i}`, round_id: "r1", source_row: i, customer_name: `Customer ${i}`, product: `Product ${i}`, quantity: i, contact: "9876543210",
   instructions: null, location_link: "", status: "Pending", version: 1, stop_group: null, same_pin_as: [],
   location: { state: "resolved", lat: 28.69, lng: 77.21, source: "geo_uri", note: null, in_service_area: true },
   planning: { locked_rider_id: null, first_priority: false, assigned_rider_id: null }, ...over,
@@ -66,7 +66,7 @@ describe("Prepare page", () => {
     expect(summary.textContent).toContain("1 needs fixing");
     expect(summary.textContent).toContain("1 not ready");          // Rohan has no destination
     expect(summary.textContent).toContain("Waiting");
-    expect(screen.getByText("3 orders · 2 riders · Plan not made")).toBeTruthy();
+    expect(screen.getByText("Place A · 3 orders · 2 riders · Plan not made")).toBeTruthy();
     expect(within(screen.getByTestId("prepare-riders")).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["AAshaHome · confirmedReady", "RRohanNo destination · not confirmedNot ready"]);
     fireEvent.click(screen.getByRole("button", { name: "Fix 1 order" }));
     expect(await screen.findByText("Phone 98XXX XXXXX")).toBeTruthy();       // never the whole number
@@ -249,9 +249,9 @@ describe("Import sheet", () => {
     expect((await screen.findByTestId("skipped-rows")).textContent).toContain("Row 5 Product is missing.");
     expect(screen.getByRole("button", { name: "Make plan" })).toBeTruthy();        // the admin chose to skip it: planning is not held up
     fireEvent.click(screen.getByRole("button", { name: "Fix row 5" }));
-    for (const [name, value] of [["Name", "Customer 5"], ["Product", "Lamp"], ["Contact", "9876543210"]]) fireEvent.change(await screen.findByLabelText(name), { target: { value } });
+    for (const [name, value] of [["Name", "Customer 5"], ["Product", "Lamp"], ["Quantity", "4"], ["Place", "A"], ["Contact", "9876543210"]]) fireEvent.change(await screen.findByLabelText(name), { target: { value } });
     fireEvent.click(screen.getByRole("button", { name: "Add order" }));
     await waitFor(() => expect(screen.queryByTestId("skipped-rows")).toBeNull());
-    expect(sent[0].body).toEqual({ customer_name: "Customer 5", product: "Lamp", contact: "9876543210", location_link: "", instructions: "" });
+    expect(sent[0].body).toEqual({ customer_name: "Customer 5", product: "Lamp", quantity: "4", place: "A", contact: "9876543210", location_link: "", instructions: "" });
   });
 });

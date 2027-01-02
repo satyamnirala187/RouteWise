@@ -71,7 +71,7 @@ test("rider: the round list appears only with two unfinished rounds, and names n
   const admin = await Api.login("admin_e2e");
   await ensureDepots(admin);
   const id = `one_round_${test.info().project.name}`;
-  await admin.ok("POST", "/api/admin/riders", { display_name: "Synthetic Rider", username: id, password: "synthetic-password-1", default_vehicle: "scooter" });
+  await admin.ok("POST", "/api/admin/riders", { display_name: "Synthetic Rider", username: id, password: "synthetic-password-1", default_vehicle: "scooter", place: "A" });
   const rider = (await riderIds(admin))[id];
   const join = async () => { const rid = await newRound(admin); await admin.ok("PUT", `/api/admin/rounds/${rid}/riders/${rider}`, { vehicle: "scooter", capacity: 8, start: "office" }); return rid; };
   const one = await join();

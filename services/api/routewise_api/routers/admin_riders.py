@@ -1,6 +1,7 @@
 """Admin endpoints for Phase 2A: Office/Warehouse, rider profiles and per-round rider setup;
-and rider accounts (M7): create, set password, deactivate, reactivate. Admin accounts exist only in the CLI:
-every account endpoint takes a rider id, so it cannot reach an admin. There is no endpoint that
+rider accounts (M7): create, set password, deactivate, reactivate; and admin accounts: create, reset, deactivate.
+The rider endpoints take a rider id and the admin endpoints refuse any other role, so neither reaches the other kind.
+There is no endpoint that
 selects or confirms a destination for a rider, and no admin response carries Home/Custom
 destination coordinates (see riders.py for the confirmation and locking rules)."""
 
@@ -11,16 +12,16 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field, SecretStr, StrictInt, StringConstraints
+from pydantic import BaseModel, Field, StrictInt, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session as DBSession
 
-from ..accounts import create_user, deactivate_user, reactivate_user, set_password
+from ..accounts import LastAdminError, create_user, deactivate_user, reactivate_user, set_password
 from ..config import Settings
 from ..deps import CurrentUser, get_db, get_now, get_settings, require_admin
 from ..locations import manual_pin
-from ..models import MAX_CAPACITY, DeliveryRound, Depot, Rider, RiderEndpoint, RoundRider, User
+from ..models import MAX_CAPACITY, OPEN_STATUSES, DeliveryRound, Depot, Order, Place, Rider, RiderEndpoint, RoundRider, User
 from ..riders import (
     DEPOT_NAMES,
     admin_round_rider_view,
@@ -34,14 +35,14 @@ from ..riders import (
     lock_round_rider,
     rider_profile_view,
 )
-from ..security import MIN_PASSWORD_LENGTH
+from ..security import Password
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
 Vehicle = Literal["scooter", "bike"]
 StartKind = Literal["office", "warehouse"]
 Capacity = Annotated[StrictInt, Field(ge=1, le=MAX_CAPACITY)]
-Password = Annotated[SecretStr, Field(min_length=MIN_PASSWORD_LENGTH, max_length=256)]  # 256: the sign-in limit
+Username = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[A-Za-z0-9._-]{3,64}$")]
 
 
 # ------------------------------------------------------------------ Office and Warehouse
@@ -121,6 +122,7 @@ class RiderPatch(BaseModel):
     version: StrictInt
     display_name: str | None = Field(default=None, min_length=1, max_length=100)
     default_vehicle: Vehicle | None = None
+    place: Place | None = None
 
 
 @router.get("/riders")
@@ -131,7 +133,7 @@ def list_riders(db: DBSession = Depends(get_db, scope="function")) -> list[dict]
 
 @router.patch("/riders/{rider_id}")
 def edit_rider(rider_id: uuid.UUID, body: RiderPatch, db: DBSession = Depends(get_db, scope="function")) -> dict:
-    """Profile only (name, default vehicle for new round setups). Round setups are unchanged,
+    """Profile only (name, default vehicle for new round setups, place). Round setups are unchanged,
     so no rider has to confirm again because of a profile edit."""
     rider = db.get(Rider, rider_id, with_for_update=True, populate_existing=True)
     if rider is None:
@@ -145,6 +147,14 @@ def edit_rider(rider_id: uuid.UUID, body: RiderPatch, db: DBSession = Depends(ge
         rider.display_name = name
     if body.default_vehicle is not None:
         rider.vehicle = body.default_vehicle
+    if body.place is not None and body.place != rider.place:
+        if db.scalar(select(RoundRider.round_id)
+                     .join(DeliveryRound, DeliveryRound.id == RoundRider.round_id).join(Order, Order.round_id == DeliveryRound.id)
+                     .where(RoundRider.rider_id == rider_id, RoundRider.participating, DeliveryRound.place.is_not(None),
+                            Order.status.in_(OPEN_STATUSES)).limit(1)):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                f"{rider.display_name} is in an unfinished Place {rider.place} round; remove them from it first")
+        rider.place = body.place
     rider.version += 1
     return rider_profile_view(rider, db.get(User, rider.user_id))
 
@@ -153,9 +163,10 @@ def edit_rider(rider_id: uuid.UUID, body: RiderPatch, db: DBSession = Depends(ge
 
 
 class RiderIn(BaseModel):
-    username: Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[A-Za-z0-9._-]{3,64}$")]
+    username: Username
     display_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
     default_vehicle: Vehicle
+    place: Place
     password: Password
 
 
@@ -174,7 +185,7 @@ def _rider_or_404(db: DBSession, rider_id: uuid.UUID) -> Rider:
 def create_rider(body: RiderIn, current: CurrentUser = Depends(require_admin), db: DBSession = Depends(get_db, scope="function"),
                  now: datetime = Depends(get_now)) -> dict:
     user_id = create_user(db, body.username, "rider", body.password.get_secret_value(), now, actor_id=current.user.id,
-                          name=body.display_name, vehicle=body.default_vehicle)
+                          name=body.display_name, vehicle=body.default_vehicle, place=body.place)
     if user_id is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "That username is taken")
     return rider_profile_view(db.scalar(select(Rider).where(Rider.user_id == user_id)), db.get(User, user_id))
@@ -203,6 +214,58 @@ def reactivate_rider(rider_id: uuid.UUID, current: CurrentUser = Depends(require
     return rider_profile_view(rider, db.get(User, rider.user_id))
 
 
+# ------------------------------------------------------------------ admin accounts
+
+
+class AdminIn(BaseModel):
+    username: Username
+    password: Password  # temporary: the new admin must replace it at the first sign-in
+
+
+def _admin_view(u: User) -> dict:
+    return {"id": str(u.id), "username": u.username, "account_active": u.active, "temporary_password": u.must_change_password}
+
+
+def _admin_or_404(db: DBSession, user_id: uuid.UUID) -> User:
+    user = db.get(User, user_id)
+    if user is None or user.role != "admin":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Admin not found")
+    return user
+
+
+@router.get("/admins")
+def list_admins(db: DBSession = Depends(get_db, scope="function")) -> list[dict]:
+    return [_admin_view(u) for u in db.scalars(select(User).where(User.role == "admin").order_by(User.username))]
+
+
+@router.post("/admins", status_code=status.HTTP_201_CREATED)
+def create_admin(body: AdminIn, current: CurrentUser = Depends(require_admin), db: DBSession = Depends(get_db, scope="function"),
+                 now: datetime = Depends(get_now)) -> dict:
+    user_id = create_user(db, body.username, "admin", body.password.get_secret_value(), now, actor_id=current.user.id, temporary=True)
+    if user_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "That username is taken")
+    return _admin_view(db.get(User, user_id))
+
+
+@router.put("/admins/{user_id}/password")
+def reset_admin_password(user_id: uuid.UUID, body: PasswordIn, current: CurrentUser = Depends(require_admin),
+                         db: DBSession = Depends(get_db, scope="function"), now: datetime = Depends(get_now)) -> dict:
+    user = _admin_or_404(db, user_id)
+    set_password(db, user_id, body.password.get_secret_value(), now, actor_id=current.user.id, temporary=True)
+    return _admin_view(user)
+
+
+@router.post("/admins/{user_id}/deactivate")
+def deactivate_admin(user_id: uuid.UUID, current: CurrentUser = Depends(require_admin),
+                     db: DBSession = Depends(get_db, scope="function"), now: datetime = Depends(get_now)) -> dict:
+    _admin_or_404(db, user_id)
+    try:
+        deactivate_user(db, user_id, now, actor_id=current.user.id)
+    except LastAdminError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "This is the last active admin; add another admin first") from None
+    return _admin_view(db.get(User, user_id))
+
+
 # ------------------------------------------------------------------ per-round rider setup
 
 
@@ -219,6 +282,15 @@ def _round_or_404(db: DBSession, round_id: uuid.UUID) -> DeliveryRound:
     if rnd is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Round not found")
     return rnd
+
+
+def _refuse_if_not_allowed(rnd: DeliveryRound, rider: Rider, user: User) -> None:
+    """Checked whenever a rider joins a round or is added back."""
+    if not user.active:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "This rider's account is deactivated")
+    if rnd.place and rider.place != rnd.place:
+        theirs = f"delivers from Place {rider.place} only" if rider.place else "has no place yet"
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{rider.display_name} {theirs}; this round is Place {rnd.place}")
 
 
 def _round_rider_rows(db: DBSession, round_id: uuid.UUID, rider_id: uuid.UUID | None = None):
@@ -251,8 +323,8 @@ def set_round_rider(round_id: uuid.UUID, rider_id: uuid.UUID, body: RoundRiderIn
     """Add a rider to a round (version omitted) or change their setup. Any accepted change to
     participation, vehicle, capacity or start invalidates that rider's confirmation."""
     depots = lock_depots_shared(db)
-    _round_or_404(db, round_id)
-    rider = db.get(Rider, rider_id)
+    rnd = _round_or_404(db, round_id)
+    rider = db.get(Rider, rider_id, with_for_update={"read": True})  # their place cannot change until this is saved
     if rider is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Rider not found")
     user = db.get(User, rider.user_id)
@@ -265,8 +337,8 @@ def set_round_rider(round_id: uuid.UUID, rider_id: uuid.UUID, body: RoundRiderIn
         if missing:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Choose {', '.join(missing)} for this rider")
         participating = True if body.participating is None else body.participating
-        if participating and not user.active:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "This rider's account is deactivated")
+        if participating:
+            _refuse_if_not_allowed(rnd, rider, user)
         rr = RoundRider(round_id=round_id, rider_id=rider_id, participating=participating, vehicle=vehicle,
                         capacity=body.capacity, start_kind=body.start, config_version=1, created_at=now, updated_at=now)
         db.add(rr)
@@ -278,8 +350,8 @@ def set_round_rider(round_id: uuid.UUID, rider_id: uuid.UUID, body: RoundRiderIn
         if rr.config_version != body.version:
             raise HTTPException(status.HTTP_409_CONFLICT,
                                 "This rider's setup changed since you opened it; reload and try again")
-        if body.participating and not rr.participating and not user.active:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "This rider's account is deactivated")
+        if body.participating and not rr.participating:
+            _refuse_if_not_allowed(rnd, rider, user)
         changes = {"participating": body.participating, "vehicle": body.vehicle, "capacity": body.capacity,
                    "start_kind": body.start}
         changed = False

@@ -18,6 +18,7 @@ test("admin creates a rider, sets a new password, deactivates and reactivates th
   const form = drawer.getByRole("form", { name: "Add rider" });
   await form.getByLabel("Name", { exact: true }).fill("Meera");
   await form.getByLabel("Default vehicle").selectOption("bike");
+  await form.getByLabel("Delivers only from").selectOption("A");
   await form.getByLabel("Username").fill(username);
   await form.getByLabel("Password", { exact: true }).fill("too short");
   await form.getByRole("button", { name: "Add rider" }).click();

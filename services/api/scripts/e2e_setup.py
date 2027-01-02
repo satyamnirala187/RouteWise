@@ -70,9 +70,9 @@ def main() -> int:
             users[name] = u
             if name in PHASE2_RIDERS or name in PHASE3_RIDERS:
                 display, vehicle = {**PHASE2_RIDERS, **PHASE3_RIDERS}[name]
-                db.add(Rider(user_id=u.id, display_name=display, vehicle=vehicle))
+                db.add(Rider(user_id=u.id, display_name=display, vehicle=vehicle, place="A"))
             elif u.role == "rider":
-                db.add(Rider(user_id=u.id, display_name="Rider A" if "_a_" in name else "Rider B", vehicle="scooter"))
+                db.add(Rider(user_id=u.id, display_name="Rider A" if "_a_" in name else "Rider B", vehicle="scooter", place="A"))
         db.flush()
         rnd = DeliveryRound(name="Seeded round (synthetic)", created_by=users["admin_e2e"].id, issued_at=func.now())
         db.add(rnd)
@@ -115,11 +115,11 @@ def _write_workbook(path: Path) -> None:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.append(["Orders for the e2e test (synthetic)"])
-    ws.append(["Name", "Product", "Contact", "Location", "Delivery Instructions"])
+    ws.append(["Name", "Product", "Contact", "Location", "Delivery Instructions", "Quantity", "Place"])
     ws.append(["Test Customer E1", "Notebook", "09876500001",
-               "https://www.google.com/maps/place/X/@28.68,77.20,17z/data=!3d28.6862643!4d77.20773", "Ring twice"])
-    ws.append(["Test Customer E2", "Pens", 9876500002, "https://www.google.com/maps?q=28.6912,77.2091", None])
-    ws.append(["Test Customer E3", "Bag", "+91 00000 00003", "https://www.google.com/maps/@28.68,77.20,17z", None])
+               "https://www.google.com/maps/place/X/@28.68,77.20,17z/data=!3d28.6862643!4d77.20773", "Ring twice", 1, "A"])
+    ws.append(["Test Customer E2", "Pens", 9876500002, "https://www.google.com/maps?q=28.6912,77.2091", None, 12, "Place A"])
+    ws.append(["Test Customer E3", "Bag", "+91 00000 00003", "https://www.google.com/maps/@28.68,77.20,17z", None, 1, "a"])
     wb.save(path)
 
 
@@ -132,11 +132,11 @@ def _write_phase2_workbook(path: Path) -> dict:
     pts = {p["id"]: p for p in fixture["locations"]}
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.append(["Name", "Product", "Contact", "Location", "Delivery Instructions"])
+    ws.append(["Name", "Product", "Contact", "Location", "Delivery Instructions", "Quantity", "Place"])
     for i, place in enumerate(PHASE2_POINTS, start=1):
         p = pts[place]
         ws.append([f"P2 Customer {i}", f"Synthetic parcel {i}", f"0000001{i:04d}",
-                   f"https://www.google.com/maps?q={p['lat']},{p['lng']}", None])
+                   f"https://www.google.com/maps?q={p['lat']},{p['lng']}", None, 1, "A"])
     wb.save(path)
     return {k: {"lat": pts[k]["lat"], "lng": pts[k]["lng"]}
             for k in ("office", "warehouse", "home_r1", "custom_r2", "gtb_nagar", "civil_lines")}
@@ -151,18 +151,18 @@ def _write_pilot_workbook(path: Path, number: int, size: int) -> dict:
     pts = {p["id"]: p for p in fixture["locations"]}
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.append(["Name", "Product", "Contact", "Location", "Delivery Instructions"])
+    ws.append(["Name", "Product", "Contact", "Location", "Delivery Instructions", "Quantity", "Place"])
     rows = []
     for i in range(size):
         place = PILOT_POINTS[(i + number) % len(PILOT_POINTS)]
         lat, lng = pts[place]["lat"], pts[place]["lng"]
         link = (f"https://www.google.com/maps?q={lat},{lng}" if i % 2
                 else f"https://www.google.com/maps/place/X/@28.6800,77.2000,17z/data=!3d{lat}!4d{lng}")  # the view centre is a decoy
-        row = {"row": i + 2, "place": place, "name": f"Pilot {number} Customer {i + 1:02d}", "product": f"Synthetic parcel {number}-{i + 1}",
+        row = {"row": i + 2, "place": place, "name": f"Pilot {number} Customer {i + 1:02d}", "product": f"Synthetic parcel {number}-{i + 1}", "quantity": i % 3 + 1,
                "contact": f"0000{number}{i + 1:05d}", "link": link, "lat": lat, "lng": lng}
         rows.append(row)
         ws.append([row["name"], None if row["row"] == 3 else row["product"], row["contact"],
-                   "https://www.google.com/maps/@28.68,77.20,17z" if row["row"] == 5 else link, None])
+                   "https://www.google.com/maps/@28.68,77.20,17z" if row["row"] == 5 else link, None, row["quantity"], "A"])
     wb.save(path)
     return {"workbook": str(path), "rows": rows}
 

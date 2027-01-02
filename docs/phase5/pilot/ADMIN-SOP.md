@@ -1,10 +1,10 @@
 # Admin: one round
 
 ## Before the riders leave
-1. **Excel file** (.xlsx) with the columns `Name`, `Product`, `Contact`, `Location` (Google Maps link) and, if needed, `Delivery Instructions`. Format Contact as Text.
+1. **Excel file** (.xlsx) with the columns `Name`, `Product`, `Contact`, `Location` (Google Maps link), `Quantity` (1 to 9999), `Place` (A or B) and, if needed, `Delivery Instructions`. Format Contact as Text. One file is one round and has one place: orders from Place A and Place B need two files.
 2. **Prepare → Import orders.** Problems are at the top of the list. Press **Import**.
 3. **Fix … orders** until the button is gone. Put the pin at the gate where the rider stops, and look at it with **Check this pin in Google Maps**. Under Skipped rows, press **Fix row**.
-4. **Round setup:** add each rider with vehicle, start and capacity (how many orders they can carry). Ask them to confirm in the app. Reload the page until every rider is **Ready**.
+4. **Round setup:** add each rider with vehicle, start and capacity (how many orders they can carry). Only riders of the round's place are offered; a rider's place is set in **Office & riders**. Ask them to confirm in the app. Reload the page until every rider is **Ready**.
 5. **Make plan.** It splits the orders evenly. **Plan options → Smart** looks only for the shortest total distance; if it warns that a rider has none, go back to **Equal** and **Re-plan**.
 6. **Read the routes.** To move a customer: open the customer → **Owner lock** → **Save planning** → **Re-plan**.
 7. **Issue routes.** Take a screenshot of the route cards. Hand out the parcels by these cards; each rider counts theirs.

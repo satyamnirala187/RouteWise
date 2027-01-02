@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { api, ApiError, STATUSES, type AdminOrder, type RoundRider } from "../api";
+import { api, ApiError, STATUSES, type AdminOrder, type GoodsPlace, type RoundRider } from "../api";
 import { blackPill, inputClass, outlinePill, StatusDot } from "../ui/primitives";
 import { mapsUrl, Message, parseCoords, type Note } from "./ui";
 
@@ -7,8 +7,9 @@ const label = "block text-base font-bold";
 const field = `${inputClass} mt-1 font-normal`;
 const submit = `${blackPill} w-full disabled:opacity-40`;
 
-export default function OrderEditor({ order, riders = [], part, onSaved, onUnauthorized }: {
+export default function OrderEditor({ order, place, riders = [], part, onSaved, onUnauthorized }: {
   order: AdminOrder;
+  place?: GoodsPlace | null;  // the round's: an order cannot leave it alone
   riders?: RoundRider[];  // participating riders of the round (owner-lock choices)
   part?: "location";      // the Fix-pin drawer shows only the location forms
   onSaved: (o: AdminOrder) => void;
@@ -17,6 +18,7 @@ export default function OrderEditor({ order, riders = [], part, onSaved, onUnaut
   const [form, setForm] = useState({
     customer_name: order.customer_name,
     product: order.product,
+    quantity: String(order.quantity ?? ""),
     contact: order.contact,
     instructions: order.instructions ?? "",
     status: order.status,
@@ -56,6 +58,7 @@ export default function OrderEditor({ order, riders = [], part, onSaved, onUnaut
         version: order.version,
         customer_name: form.customer_name,
         product: form.product,
+        ...(form.quantity && { quantity: Number(form.quantity) }),
         contact: form.contact,
         status: form.status,
         ...(form.status === "Not delivered" && { not_delivered_reason: form.reason }),
@@ -108,6 +111,8 @@ export default function OrderEditor({ order, riders = [], part, onSaved, onUnaut
       {!part && <form onSubmit={saveDetails} className="space-y-3">
         <label className={label}>Name<input className={field} value={form.customer_name} onChange={set("customer_name")} required /></label>
         <label className={label}>Product<input className={field} value={form.product} onChange={set("product")} required /></label>
+        <label className={label}>Quantity<input className={field} type="number" min={1} max={9999} step={1} inputMode="numeric" value={form.quantity} onChange={set("quantity")} required={order.quantity !== null} /></label>
+        {place && <p className={label} data-testid="order-place">Place {place}</p>}
         <label className={label}>Contact<input className={field} value={form.contact} onChange={set("contact")} inputMode="tel" required /></label>
         <label className={label}>Status
           <select className={field} value={form.status} onChange={set("status")}>

@@ -163,7 +163,7 @@ def test_a_purged_round_takes_no_new_customer_data(app, db, admin, world):  # no
                                ("POST", "/pin", {"lat": 28.69, "lng": 77.21}), ("POST", "/location-link", {"link": "28.69,77.21"})):
         r = admin.send(method, f"/api/admin/orders/{o.id}{path}", json={"version": o.version} | body)
         assert r.status_code == 409 and "deleted after 30 days" in r.text, path
-    row = {"customer_name": "Back Again", "product": "p", "contact": "00000000001"}
+    row = {"customer_name": "Back Again", "product": "p", "contact": "00000000001", "quantity": 1}
     assert admin.send("POST", f"/api/admin/rounds/{rnd.id}/skipped-rows/9", json=row).status_code == 404
     assert mine() == []
     home = {"kind": "home", "lat": 28.69, "lng": 77.21}

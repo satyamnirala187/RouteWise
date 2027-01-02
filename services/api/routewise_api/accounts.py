@@ -10,6 +10,9 @@ account). A password or display-name change is not planning input and invalidate
 Reactivating changes no plan either: rounds marked out of date stay so until they are planned again.
 The last active admin cannot be deactivated: nobody could sign in to manage the rounds.
 
+Temporary passwords. An admin who creates or resets another admin's account knows its password, so that password opens
+nothing but the page to replace it (`must_change_password`, checked in `deps.require_admin`).
+
 Locking order, the same as plan commits and optimize requests:
     depots (FOR SHARE) → affected rounds (FOR UPDATE, sorted by id) → for an admin, every active
     admin (FOR UPDATE, sorted by id) → the user row (FOR UPDATE)
@@ -66,24 +69,27 @@ def clear_sign_in_lock(db: DBSession, username: str) -> None:
 
 
 def create_user(db: DBSession, username: str, role: str, password: str, now: datetime, *, actor_id: uuid.UUID | None,
-                name: str | None = None, vehicle: str | None = None) -> uuid.UUID | None:
+                name: str | None = None, vehicle: str | None = None, place: str | None = None,
+                temporary: bool = False) -> uuid.UUID | None:
     """The new user id, or None if the username is taken. The caller commits."""
-    user_id = db.scalar(pg_insert(User).values(username=username, role=role, password_hash=hash_password(password))
+    user_id = db.scalar(pg_insert(User).values(username=username, role=role, password_hash=hash_password(password),
+                                            must_change_password=temporary)
                         .on_conflict_do_nothing(index_elements=["username"]).returning(User.id))
     if user_id is None:
         return None
     db.add(AccountEvent(at=now, actor_id=actor_id, action="create", user_id=user_id))
     if role == "rider":
-        db.add(Rider(user_id=user_id, display_name=name or username, vehicle=vehicle))
+        db.add(Rider(user_id=user_id, display_name=name or username, vehicle=vehicle, place=place))
     return user_id
 
 
-def set_password(db: DBSession, user_id: uuid.UUID, password: str, now: datetime, *, actor_id: uuid.UUID | None) -> None:
+def set_password(db: DBSession, user_id: uuid.UUID, password: str, now: datetime, *, actor_id: uuid.UUID | None,
+                 temporary: bool = False) -> None:
     """Replaces the password and ends every session of the account. The caller commits."""
     password_hash = hash_password(password)  # slow on purpose, so before the lock
     # Sign-in holds this row FOR SHARE: a sign-in with the old password is either revoked below or sees the new hash.
     user = db.get(User, user_id, with_for_update=True, populate_existing=True)
-    user.password_hash = password_hash
+    user.password_hash, user.must_change_password = password_hash, temporary
     revoke_sessions(db, user_id, now)
     clear_sign_in_lock(db, user.username)
     db.add(AccountEvent(at=now, actor_id=actor_id, action="set_password", user_id=user_id))

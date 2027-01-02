@@ -75,6 +75,7 @@ def order_view(o: Order, area: ServiceArea, assigned_rider_id=None) -> dict:
         "source_row": o.source_row,
         "customer_name": o.customer_name,
         "product": o.product,
+        "quantity": o.quantity,
         "contact": o.contact,
         "instructions": o.instructions,
         "location_link": o.location_link,

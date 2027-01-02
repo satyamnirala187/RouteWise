@@ -48,7 +48,7 @@ test.beforeAll(async () => {
   await ensureDepots(admin);
   for (const r of RIDERS) {
     state.passwords[r.user] = randomUUID();
-    await admin.ok("POST", "/api/admin/riders", { username: r.user, display_name: r.name, default_vehicle: r.vehicle, password: state.passwords[r.user] });
+    await admin.ok("POST", "/api/admin/riders", { username: r.user, display_name: r.name, default_vehicle: r.vehicle, place: "A", password: state.passwords[r.user] });
   }
   await admin.ctx.dispose();
 });
@@ -77,9 +77,10 @@ state.pilot.forEach(({ workbook, rows }, index) => test(`pilot round ${index + 1
     await expect(admin.getByText("Pin confirmed")).toBeVisible();
     await closeDrawer(admin);
     await admin.getByRole("button", { name: "Fix row 3" }).click();
-    for (const [field, value] of [["Name", noProduct.name], ["Product", noProduct.product], ["Contact", noProduct.contact], ["Google Maps link", noProduct.link]]) {
+    for (const [field, value] of [["Name", noProduct.name], ["Product", noProduct.product], ["Quantity", String(noProduct.quantity)], ["Contact", noProduct.contact], ["Google Maps link", noProduct.link]]) {
       await admin.getByRole("dialog").getByLabel(field, { exact: true }).fill(value);
     }
+    await admin.getByRole("dialog").getByLabel("Place").selectOption("A");
     await admin.getByRole("button", { name: "Add order" }).click();
     await expect(admin.getByTestId("readiness")).toContainText(`${rows.length} ready`);
     await openDrawer(admin, "Round setup");
@@ -100,7 +101,7 @@ state.pilot.forEach(({ workbook, rows }, index) => test(`pilot round ${index + 1
     const truth = new Map(rows.map((r) => [r.name, r]));
     const row: Record<string, Row> = Object.fromEntries(Object.values(orders).map((o) => [o.order_code, truth.get(o.customer_name)!]));
     expect(new Set(Object.values(row)).size).toBe(rows.length);
-    for (const o of Object.values(orders)) expect(o).toMatchObject({ product: row[o.order_code].product, contact: row[o.order_code].contact, location: { lat: row[o.order_code].lat, lng: row[o.order_code].lng } });
+    for (const o of Object.values(orders)) expect(o).toMatchObject({ product: row[o.order_code].product, quantity: row[o.order_code].quantity, contact: row[o.order_code].contact, location: { lat: row[o.order_code].lat, lng: row[o.order_code].lng } });
     const placeOf = (code: string) => row[code].place;
 
     // ---------------------------------------------------------------- riders confirm (waiting for them is not office time)

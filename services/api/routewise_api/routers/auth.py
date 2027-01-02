@@ -1,4 +1,4 @@
-"""Sign-in, sign-out and current-session endpoints. No self-registration (not in approved scope)."""
+"""Sign-in, sign-out, current session, and replacing a temporary password. No self-registration (not in approved scope)."""
 
 from __future__ import annotations
 
@@ -10,10 +10,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session as DBSession
 
+from ..accounts import set_password
 from ..config import Settings
 from ..deps import CurrentUser, check_origin, get_db, get_now, get_settings, require_user
 from ..models import LoginFailure, Session, User
-from ..security import new_token, token_digest, verify_password
+from ..security import Password, new_token, token_digest, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -36,10 +37,14 @@ def _session_view(current: CurrentUser) -> dict:
         "role": current.user.role,
         "rider_name": current.rider.display_name if current.rider else None,
         "csrf_token": current.session.csrf_token,
+        "must_change_password": current.user.must_change_password,
     }
 
 
-def _set_cookie(response: Response, settings: Settings, token: str) -> None:
+def _start_session(db: DBSession, response: Response, settings: Settings, user: User, now: datetime) -> None:
+    token = new_token()
+    db.add(Session(token_hash=token_digest(settings.secret_key, token), user_id=user.id,
+                   csrf_token=new_token(), created_at=now, last_seen_at=now))
     response.set_cookie(
         settings.cookie_name,
         token,
@@ -68,10 +73,7 @@ def login(
     with _checking:   # taken before the first query, so a waiting request holds no database connection
         user = _checked_user(db, key, ip, body.password, now)
     db.execute(delete(LoginFailure).where(LoginFailure.username_key == key))
-    token = new_token()
-    db.add(Session(token_hash=token_digest(settings.secret_key, token), user_id=user.id,
-                   csrf_token=new_token(), created_at=now, last_seen_at=now))
-    _set_cookie(response, settings, token)
+    _start_session(db, response, settings, user, now)
     return {"ok": True, "role": user.role}
 
 
@@ -99,6 +101,29 @@ def _checked_user(db: DBSession, key: str, ip: str, password: str, now: datetime
 @router.get("/session")
 def current_session(current: CurrentUser = Depends(require_user)) -> dict:
     return _session_view(current)
+
+
+class NewPasswordIn(BaseModel):
+    password: Password
+
+
+@router.post("/password")
+def replace_temporary_password(body: NewPasswordIn, response: Response, current: CurrentUser = Depends(require_user),
+                               db: DBSession = Depends(get_db, scope="function"), settings: Settings = Depends(get_settings),
+                               now: datetime = Depends(get_now)) -> dict:
+    """The one thing a temporary password opens. Ends every session of the account and starts a new one here."""
+    user = db.get(User, current.user.id, with_for_update=True, populate_existing=True)
+    db.refresh(current.session)
+    if current.session.revoked_at is not None:  # reset or deactivated while this request waited for the lock
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expired; sign in again")
+    if not user.must_change_password:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This password is not temporary")
+    password = body.password.get_secret_value()
+    if verify_password(user.password_hash, password)[0]:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose a password other than the temporary one")
+    set_password(db, user.id, password, now, actor_id=user.id)
+    _start_session(db, response, settings, user, now)
+    return {"ok": True}
 
 
 @router.post("/logout")

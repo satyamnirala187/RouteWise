@@ -24,7 +24,8 @@ def test_valid_file_previews_then_commits_with_unique_ids(admin, db):
     p = r.json()
     assert p["state"] == "preview" and p["summary"]["can_commit"] and p["summary"]["total_rows"] == 2
     assert p["summary"]["mapping"] == {"Name": "Name", "Product": "Product", "Contact": "Contact",
-                                       "Location": "Location", "Delivery Instructions": "Delivery Instructions"}
+                                       "Location": "Location", "Delivery Instructions": "Delivery Instructions",
+                                       "Quantity": "Quantity", "Place": "Place"}
     first, second = p["rows"]
     assert first["row"] == 2 and first["values"]["contact"] == "09876500001"  # leading zero kept
     assert second["values"]["contact"] == "+91 00000 00002" and second["values"]["instructions"] is None
@@ -51,8 +52,8 @@ def test_order_ids_stay_unique_across_imports(admin, db):
 
 
 def test_header_aliases_extra_columns_and_optional_instructions_column(admin):
-    data = xlsx([["Customer Name", "Products", "Phone", "Location (Google Maps link)", "Notes"],
-                 ["Test Customer 03", "Bag", "011-0000000", PIN, "x"]])
+    data = xlsx([["Customer Name", "Products", "Phone", "Location (Google Maps link)", "Qty", "Place", "Notes"],
+                 ["Test Customer 03", "Bag", "011-0000000", PIN, 2, "b", "x"]])
     p = upload(admin, data).json()
     s = p["summary"]
     assert s["can_commit"] and s["ignored_columns"] == ["Notes"]
@@ -61,7 +62,7 @@ def test_header_aliases_extra_columns_and_optional_instructions_column(admin):
 
 
 def test_missing_required_column_is_a_file_error(admin):
-    p = upload(admin, xlsx([["Name", "Product", "Location"], ["Test Customer", "Box", PIN]])).json()
+    p = upload(admin, xlsx([["Name", "Product", "Location", "Quantity", "Place"], ["Test Customer", "Box", PIN, 1, "A"]])).json()
     assert p["summary"]["can_commit"] is False
     assert "Missing required column(s): Contact" in p["summary"]["file_errors"][0]
     assert admin.send("POST", f"/api/admin/imports/{p['id']}/commit").status_code == 422

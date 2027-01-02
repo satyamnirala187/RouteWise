@@ -151,7 +151,7 @@ def depot_view(d: Depot, area: ServiceArea) -> dict:
 
 def rider_profile_view(r: Rider, u: User) -> dict:
     return {"id": str(r.id), "username": u.username, "display_name": r.display_name, "default_vehicle": r.vehicle,
-            "account_active": u.active, "version": r.version}
+            "place": r.place, "account_active": u.active, "version": r.version}
 
 
 def admin_round_rider_view(rr: RoundRider, rider: Rider, user: User, endpoint: RiderEndpoint | None,

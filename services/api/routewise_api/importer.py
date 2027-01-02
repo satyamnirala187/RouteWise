@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 
 import openpyxl
 
+from .models import MAX_QUANTITY
+
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_ZIP_ENTRIES = 500
 MAX_UNCOMPRESSED_BYTES = 25 * 1024 * 1024
@@ -27,18 +29,21 @@ MAX_DATA_ROWS = 1000
 MAX_COLUMNS = 30
 HEADER_SEARCH_ROWS = 10
 FIELD_LIMITS = {"name": 200, "product": 500, "contact": 40, "location": 2048, "instructions": 1000,
+                "quantity": 4, "place": 1,
                 "reason": 200}  # reason: why an order was not delivered (admin edit, not a column)
 
-REQUIRED = ("name", "product", "contact", "location")
+REQUIRED = ("name", "product", "contact", "location", "quantity", "place")
 HEADER_ALIASES = {
     "name": ("name", "customer name"),
     "product": ("product", "products"),
     "contact": ("contact", "contact number", "phone", "phone number", "mobile"),
     "location": ("location", "location (google maps link)", "location (maps link)", "google maps link", "maps link"),
+    "quantity": ("quantity", "qty"),
+    "place": ("place",),
     "instructions": ("delivery instructions", "instructions"),
 }
 CANONICAL = {"name": "Name", "product": "Product", "contact": "Contact", "location": "Location",
-             "instructions": "Delivery Instructions"}
+             "quantity": "Quantity", "place": "Place", "instructions": "Delivery Instructions"}
 _CONTACT_CHARS = re.compile(r"^[0-9+\-() .]+$")
 _SCIENTIFIC = re.compile(r"^\d(\.\d+)?[eE]\+?\d+$")
 
@@ -145,6 +150,31 @@ def _contact(cell, row: ParsedRow) -> str | None:
     return s
 
 
+def _quantity(cell, row: ParsedRow) -> str | None:
+    s = _text(cell.value)
+    if s is None:
+        return None
+    n = s.removesuffix(".0")  # Excel keeps every number as a decimal
+    if isinstance(cell.value, bool) or not re.fullmatch(r"[0-9]{1,4}", n) or not 1 <= int(n) <= MAX_QUANTITY:
+        row.add("error", "quantity", f"Quantity must be a whole number from 1 to {MAX_QUANTITY}.")
+        return None
+    return str(int(n))
+
+
+def _place(cell, row: ParsedRow) -> str | None:
+    s = _text(cell.value)
+    if s is None:
+        return None
+    m = re.fullmatch(r"(?:place\s*)?([ab])", s, re.IGNORECASE)
+    if m is None:
+        row.add("error", "place", "Place must be A or B.")
+        return None
+    return m[1].upper()
+
+
+_READ = {"contact": _contact, "quantity": _quantity, "place": _place}
+
+
 def parse_workbook(data: bytes) -> ParseResult:
     result = ParseResult()
     problem = _check_container(data)
@@ -177,7 +207,7 @@ def parse_workbook(data: bytes) -> ParseResult:
                 break
         if header_cells is None:
             result.file_errors.append("No header row found in the first 10 rows. It needs the column names "
-                                      "Name, Product, Contact and Location.")
+                                      "Name, Product, Contact, Location, Quantity and Place.")
             return result
 
         columns: dict[str, int] = {}
@@ -197,7 +227,7 @@ def parse_workbook(data: bytes) -> ParseResult:
         if missing:
             result.file_errors.append(
                 "Missing required column(s): " + ", ".join(missing)
-                + ". The header row needs Name, Product, Contact and Location (Delivery Instructions is optional)."
+                + ". The header row needs Name, Product, Contact, Location, Quantity and Place (Delivery Instructions is optional)."
             )
             return result
         if result.ignored_columns:
@@ -221,7 +251,7 @@ def parse_workbook(data: bytes) -> ParseResult:
                                           "Paste values only.")
                     row.values[key] = None
                     continue
-                value = (_contact(cell, row) if key == "contact" else _text(cell.value)) if cell is not None else None
+                value = (_READ[key](cell, row) if key in _READ else _text(cell.value)) if cell is not None else None
                 if value is not None and len(value) > FIELD_LIMITS[key]:
                     row.add("error", key, f"{CANONICAL[key]} is longer than {FIELD_LIMITS[key]} characters.")
                 row.values[key] = value
@@ -237,6 +267,8 @@ def parse_workbook(data: bytes) -> ParseResult:
 
     if not result.rows:
         result.file_errors.append("The sheet has a header row but no orders.")
+    if {"A", "B"} <= {row.values.get("place") for row in result.rows}:
+        result.file_errors.append("This file mixes Place A and Place B. A round has one place: make one file for each.")
     seen: dict[tuple, int] = {}
     for row in result.rows:
         v = row.values

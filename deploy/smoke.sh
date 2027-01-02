@@ -51,8 +51,8 @@ assert 3000 < ValhallaLocalProvider("/tiles", max_locations=2).compute(places, p
 docker compose exec -T app python -c "
 import io, openpyxl, sys
 wb = openpyxl.Workbook()
-wb.active.append(['Name', 'Product', 'Contact', 'Location', 'Delivery Instructions'])
-wb.active.append(['Secretname', 'Parcel', '0000000001', 'https://www.google.com/maps?q=28.683259,77.207101', None])
+wb.active.append(['Name', 'Product', 'Contact', 'Location', 'Delivery Instructions', 'Quantity', 'Place'])
+wb.active.append(['Secretname', 'Parcel', '0000000001', 'https://www.google.com/maps?q=28.683259,77.207101', None, 1, 'A'])
 out = io.BytesIO(); wb.save(out); sys.stdout.buffer.write(out.getvalue())" </dev/null >/tmp/orders.xlsx
 curl -sSk -o /dev/null -c /tmp/jar -H "Origin: $site" -H 'Content-Type: application/json' -d "{\"username\":\"admin\",\"password\":\"$password\"}" $site/api/auth/login
 admin=(-sSk -b /tmp/jar -H "Origin: $site" -H "X-CSRF-Token: $(curl -sSk -b /tmp/jar $site/api/auth/session | jq -r .csrf_token)")

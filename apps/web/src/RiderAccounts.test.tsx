@@ -5,7 +5,7 @@ import type { RiderProfile } from "./api";
 import RiderAccounts from "./components/RiderAccounts";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-const DEV: RiderProfile = { id: "d", username: "dev.r", display_name: "Dev", default_vehicle: "scooter", account_active: true, version: 1 };
+const DEV: RiderProfile = { id: "d", username: "dev.r", display_name: "Dev", default_vehicle: "scooter", place: "A", account_active: true, version: 1 };
 
 function open(status: number, answer: object, rider = DEV) {
   const sent: { url: string; method?: string; body: unknown }[] = [], reload = vi.fn(), signedOut = vi.fn();
@@ -27,10 +27,10 @@ describe("rider accounts", () => {
   it("adds a rider and leaves no password on the page", async () => {
     const { sent, reload } = open(201, { ...DEV, id: "n", display_name: "Esha" });
     press("Add rider");
-    type("Name", "Esha"); type("Username", "esha"); type("Default vehicle", "bike"); type("Password", "a-long-password");
+    type("Name", "Esha"); type("Username", "esha"); type("Default vehicle", "bike"); type("Password", "a-long-password"); type("Delivers only from", "B");
     press("Add rider");
     expect(await screen.findByText("Esha added.")).toBeTruthy();
-    expect(sent).toEqual([{ url: "/api/admin/riders", method: "POST", body: { display_name: "Esha", username: "esha", default_vehicle: "bike", password: "a-long-password" } }]);
+    expect(sent).toEqual([{ url: "/api/admin/riders", method: "POST", body: { display_name: "Esha", username: "esha", default_vehicle: "bike", place: "B", password: "a-long-password" } }]);
     expect(reload).toHaveBeenCalledOnce();
     expect(screen.queryByLabelText("Password")).toBeNull();
   });
@@ -38,7 +38,7 @@ describe("rider accounts", () => {
   it("keeps the form when the username is taken", async () => {
     open(409, { detail: "That username is taken" });
     press("Add rider");
-    type("Name", "Esha"); type("Username", "dev.r"); type("Default vehicle", "bike"); type("Password", "a-long-password");
+    type("Name", "Esha"); type("Username", "dev.r"); type("Default vehicle", "bike"); type("Password", "a-long-password"); type("Delivers only from", "B");
     press("Add rider");
     expect(await screen.findByText("That username is taken")).toBeTruthy();
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Esha");

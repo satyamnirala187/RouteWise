@@ -11,7 +11,7 @@ type Point = { lat: number; lng: number };
 export const state = JSON.parse(readFileSync(process.env.E2E_STATE ?? "", "utf8")) as {
   passwords: Record<string, string>;
   phase2: { workbook: string; orders: number; places: Record<string, Point>; riders: Record<string, string>; hold_file: string };
-  pilot: { workbook: string; rows: { row: number; place: string; name: string; product: string; contact: string; link: string; lat: number; lng: number }[] }[];
+  pilot: { workbook: string; rows: { row: number; place: string; name: string; product: string; quantity: number; contact: string; link: string; lat: number; lng: number }[] }[];
 };
 export const P = state.phase2.places;
 export const coords = (p: Point) => `${p.lat}, ${p.lng}`;

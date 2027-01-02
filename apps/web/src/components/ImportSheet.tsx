@@ -31,6 +31,7 @@ export default function ImportSheet({ file, onClose, onImported, onUnauthorized 
   }, [file]);
 
   const s = preview?.summary;
+  const place = preview?.rows.find((r) => r.values.place)?.values.place;   // one for the whole file, or the server refused it
   const bad = s?.rows_with_errors ?? 0;
   const valid = s && s.file_errors.length === 0 ? s.total_rows - bad : 0;
 
@@ -52,7 +53,7 @@ export default function ImportSheet({ file, onClose, onImported, onUnauthorized 
     <Sheet open={!!file} onClose={close} title={file?.name ?? ""} variant="sheet">
       <div data-testid="import-sheet">
         <p role="status" className="mt-1 text-lg text-rw-muted">
-          {s ? [`${s.total_rows} ${s.total_rows === 1 ? "row" : "rows"} found`, bad > 0 && `${bad} with errors`, s.needs_pin > 0 && `${s.needs_pin} to fix pin`].filter(Boolean).join(" · ") : error ? "" : "Checking…"}
+          {s ? [`${s.total_rows} ${s.total_rows === 1 ? "row" : "rows"} found`, bad > 0 && `${bad} with errors`, s.needs_pin > 0 && `${s.needs_pin} to fix pin`, s.file_errors.length === 0 && place && `Place ${place}`].filter(Boolean).join(" · ") : error ? "" : "Checking…"}
         </p>
         {s?.file_errors.map((m) => <p key={m} role="alert" className="mt-3"><StatusDot tone="red">{m}</StatusDot></p>)}
         {s?.file_warnings.map((m) => <p key={m} className="mt-2"><StatusDot tone="amber">{m}</StatusDot></p>)}
@@ -72,7 +73,7 @@ export default function ImportSheet({ file, onClose, onImported, onUnauthorized 
                         </span>
                       ))}
                     </td>
-                    <td className="break-words py-1 text-base text-rw-muted">{r.values.product}</td>
+                    <td className="break-words py-1 text-base text-rw-muted">{r.values.product}{r.values.product && r.values.quantity && ` × ${r.values.quantity}`}</td>
                   </tr>
                 ))}
               </tbody>
