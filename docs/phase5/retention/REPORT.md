@@ -12,6 +12,9 @@ A round is purged when **every order is Completed or Not delivered** (the second
 | Riders' Home and Custom points of that round | Which kind of destination the route used |
 | Rows of uploads nobody saved, as soon as the preview has expired (1 hour); their file name after 30 days | |
 
+## Delivery photos: 15 days (owner, 2027-01-02)
+The same nightly command deletes every delivery photo, with its time and position, 15 days after the server received it, whatever the state of its round. A round that is purged loses its photos too. Encrypted backups keep them up to 14 days longer, like everything else. On the phone a photo exists only while its change waits to be sent.
+
 ## Safety
 - **Not early**: no button, no API endpoint, no force option, and the 30 days cannot be changed from the command line. Running the command by hand deletes only what is due.
 - **Unfinished rounds**: checked when listing, and again under the locks that every order edit takes. An order reopened at that moment saves its round.

@@ -10,9 +10,10 @@ const ROUNDS = [{ id: "a", name: "R2", label: "Today · Evening", created_at: ""
 const live = (id: string, over: object = {}) => ({
   generated_at: "2026-10-13T09:00:00+00:00", round: { id, label: id === "a" ? "Today · Evening" : "Yesterday · Morning" },
   totals: id === "a" ? { orders: 6, completed: 4, pending: 1, not_delivered: 0 } : { orders: 2, completed: 2, pending: 0, not_delivered: 0 },
-  riders: id === "a" ? [{ id: "r1", name: "Asha", done: 3, total: 3, state: "complete" }, { id: "r2", name: "Rohan", done: 1, total: 3, state: "delivering" }]
+  riders: id === "a" ? [{ id: "r1", name: "Asha", done: 3, total: 3, state: "complete", picked_up: "14:02" }, { id: "r2", name: "Rohan", done: 1, total: 3, state: "delivering", picked_up: null }]
     : [{ id: "r1", name: "Asha", done: 2, total: 2, state: "complete" }],
-  attention: id === "a" ? [{ code: "postponed", rider: "Rohan", count: 1 }, { code: "stale_route", rider: null, count: null }] : [], ...over,
+  attention: id === "a" ? [{ code: "postponed", rider: "Rohan", count: 1 }, { code: "stale_route", rider: null, count: null }] : [],
+  photos: id === "a" ? [{ id: "o1", order_code: "RW-1", rider: "Asha", photo: { time: "14:20", lat: 28.6951, lng: 77.21475, accuracy_m: 11.6 } }] : [], ...over,
 });
 const calls: string[] = [];
 function stub(liveResponse: (url: string) => Promise<Response> = (u) => json(200, live(u.includes("/b/") ? "b" : "a"))) {
@@ -29,11 +30,16 @@ describe("Live page", () => {
     expect(await screen.findByText("4 / 6")).toBeTruthy();
     expect(calls).toContain("/api/admin/rounds/a/live");                          // defaults to the latest round
     expect(screen.getByText("Updated 14:30 · Auto-refresh on")).toBeTruthy();      // generated_at in IST
-    expect(within(screen.getByTestId("live-riders")).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["Asha3 / 3Route complete", "Rohan1 / 3Delivering"]);
+    expect(within(screen.getByTestId("live-riders")).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["Asha3 / 3Route completePicked up 14:02", "Rohan1 / 3DeliveringNot picked up"]);
+    const photo = within(screen.getByTestId("live-photos"));
+    expect(photo.getByRole("listitem").textContent).toBe("RW-1 Asha14:2028.6951, 77.2147 ±12 m");
+    expect(photo.getByRole("img").getAttribute("src")).toBe("/api/admin/orders/o1/photo");
+    expect(photo.getByText(/^28/).closest("a")!.getAttribute("href")).toBe("https://www.google.com/maps/search/?api=1&query=28.695100%2C77.214750");
     expect(within(screen.getByTestId("attention")).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["Rohan: 1 postponed", "Saved routes are out of date"]);
     fireEvent.change(screen.getByLabelText("Round"), { target: { value: "b" } });
     expect(await screen.findByText("Nothing stuck")).toBeTruthy();
     expect(screen.queryByText("4 / 6")).toBeNull();
+    expect(screen.queryByTestId("live-photos")).toBeNull();
     expect(screen.getByText("All deliveries completed.")).toBeTruthy();
   });
 

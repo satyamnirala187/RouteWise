@@ -66,6 +66,7 @@ test("a whole route delivered with the server off: the queue survives reload and
     expect(await queued(page)).toEqual([]);
     const after = await ordersOf(admin, rid);
     expect([a, b, c, d].map((x) => [after[x].status, after[x].version - before[x].version])).toEqual([["Completed", 1], ["Completed", 3], ["Completed", 1], ["Completed", 1]]);
+    for (const x of [a, b, c, d]) expect((await admin.get(`/api/admin/orders/${after[x].id}/photo`)).status()).toBe(200);   // each photo waited with its change
     await page.reload();
     await expect(page.getByText("4 / 4 delivered")).toBeVisible();
     expect(await ordersOf(admin, rid)).toEqual(after);

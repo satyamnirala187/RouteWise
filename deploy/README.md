@@ -81,7 +81,7 @@ Tell Satty which boxes are ticked and what was different.
 rsync -a root@SERVER:/opt/routewise/deploy/backups/ RouteWise-backups/ && find RouteWise-backups -name 'routewise-*' -mtime +14 -delete
 ```
 
-**What runs at night:** 21:00 an encrypted backup, kept 14 days. 21:30 the purge: it deletes the customer details of rounds that were finished 30 days ago. Times are the server's clock; 21:00 UTC is 02:30 in India.
+**What runs at night:** 21:00 an encrypted backup, kept 14 days. 21:30 the purge: it deletes the customer details of rounds that were finished 30 days ago, and delivery photos after 15 days. Times are the server's clock; 21:00 UTC is 02:30 in India.
 
 ## 6. Backup and restore
 **Backup now:** `cd /opt/routewise/deploy && ./backup.sh`

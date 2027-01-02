@@ -36,7 +36,8 @@ function load(opts: { fetchImpl?: (url: string, init?: RequestInit) => Promise<R
   const caches = fakeCaches();
   const fetchImpl = vi.fn(opts.fetchImpl ?? (async (input: string | { url: string }) => reply(pathOf(input))));
   const scope = {
-    location: { origin: ORIGIN }, skipWaiting: vi.fn(), clients: { claim: vi.fn(async () => undefined) },
+    location: { origin: ORIGIN }, skipWaiting: vi.fn(), registration: { showNotification: vi.fn(async () => undefined) },
+    clients: { claim: vi.fn(async () => undefined), matchAll: vi.fn(async (): Promise<{ focus: () => void }[]> => []), openWindow: vi.fn(async () => undefined) },
     addEventListener: (type: string, fn: (e: unknown) => void) => { handlers[type] = fn; },
   };
   const source = renderWorker(template, opts.build ?? BUILD, opts.urls ?? URLS);
@@ -171,6 +172,25 @@ describe("what the worker serves", () => {
     const res = await w.request("GET", `${ORIGIN}/rider`, "navigate")!;
     expect(await res.text()).toBe("body of /rider");   // the fake server's answer to the request itself
     expect(w.fetchImpl).toHaveBeenCalledTimes(URLS.length + 1);   // the install fetches, plus this one
+  });
+});
+
+describe("the notification for a new round", () => {
+  const during = async (fire: (e: object) => void, e: object = {}) => { let done: Promise<unknown> | undefined; fire({ ...e, waitUntil: (p: Promise<unknown>) => { done = p; } }); await done; };
+
+  it("always says the same, whatever the push holds", async () => {
+    const w = load();
+    await during(w.handlers.push, { data: { text: () => "Ananya Sharma, Flat 4" } });
+    expect(w.scope.registration.showNotification).toHaveBeenCalledWith("New round", expect.objectContaining({ body: "Open RouteWise to accept or reject it." }));
+  });
+
+  it("opens the page that is already there, or a new one", async () => {
+    const w = load(), notification = { close: vi.fn() }, page = { focus: vi.fn() };
+    await during(w.handlers.notificationclick, { notification });
+    expect(w.scope.clients.openWindow).toHaveBeenCalledWith("/rider");
+    w.scope.clients.matchAll.mockResolvedValue([page]);
+    await during(w.handlers.notificationclick, { notification });
+    expect([page.focus.mock.calls.length, w.scope.clients.openWindow.mock.calls.length, notification.close.mock.calls.length]).toEqual([1, 1, 2]);
   });
 });
 

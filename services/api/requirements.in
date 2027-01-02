@@ -13,3 +13,5 @@ defusedxml==0.7.1
 # Phase 2B routing core: the versions accepted in Phase 0 (spikes/routing/requirements*.lock).
 ortools==9.15.6755
 pyvalhalla==3.9.1  # in-process local Valhalla (MIT); OpenStreetMap tiles are built locally, never downloaded at runtime
+# Web Push: the ES256 signature a browser's push service asks for. Python's standard library has none.
+cryptography==51.0.1

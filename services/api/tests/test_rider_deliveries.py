@@ -16,7 +16,7 @@ from .planning_world import PUBLIC_DU, add_orders, plan_now, unissue, world  # n
 from .test_planning import PRIVATE, routes, set_status
 from .test_round_setup import choose, confirm, put_rider
 
-ITEM_FIELDS = {"id", "order_code", "customer_name", "product", "contact", "instructions", "status", "version",
+ITEM_FIELDS = {"id", "order_code", "customer_name", "product", "quantity", "contact", "instructions", "status", "version",
                "location", "location_issue"}  # version since 3B: status updates send the version they were shown
 
 

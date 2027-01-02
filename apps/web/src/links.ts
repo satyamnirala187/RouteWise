@@ -22,6 +22,9 @@ export function telLink(contact: string | null | undefined): LinkResult {
   return { href: `tel:${s.startsWith("+") ? "+" : ""}${digits}`, issue: null };
 }
 
+/** A point on Google Maps, for the admin: where a delivery photo was taken. */
+export const pinLink = (lat: number, lng: number) => `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(6)}%2C${lng.toFixed(6)}`;
+
 /** Google Maps directions to a validated point, in the documented Maps URLs format
  * (https://developers.google.com/maps/documentation/urls/get-started#directions-action):
  * `https://www.google.com/maps/dir/?api=1&destination=<lat>%2C<lng>&travelmode=two-wheeler`.

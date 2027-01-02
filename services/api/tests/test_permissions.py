@@ -100,7 +100,7 @@ def test_rider_sees_only_own_orders_with_minimal_fields(app, two_riders_with_ord
     ra.login("rider_a")
     mine = ra.get("/api/rider/orders").json()
     assert sorted(o["order_code"] for o in mine) == ["RW-T0", "RW-T2"]
-    assert set(mine[0]) == {"id", "order_code", "customer_name", "product", "contact", "instructions", "lat", "lng", "status"}
+    assert set(mine[0]) == {"id", "order_code", "customer_name", "product", "quantity", "contact", "instructions", "lat", "lng", "status"}
 
 
 def test_rider_cannot_read_another_riders_or_unassigned_order(app, two_riders_with_orders):

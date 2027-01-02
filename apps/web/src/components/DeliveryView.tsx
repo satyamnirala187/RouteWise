@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
-import { type DeliveryItem, type DeliveryView as View, type Status } from "../api";
+import { useRef, type ComponentProps, type ReactNode } from "react";
+import { goods, type DeliveryItem, type DeliveryView as View, type Status } from "../api";
 import { directionsLink, telLink } from "../links";
 import { nextDelivery, type NextDelivery } from "../next";
+import type { Photo, Proof } from "../photo";
 import { blackPill, outlinePill, StatusDot, Track } from "../ui/primitives";
 
 // The rider's own deliveries for one round. The first screen is one stop at a time: Navigate, then Call and Completed, then
@@ -12,11 +13,39 @@ import { blackPill, outlinePill, StatusDot, Track } from "../ui/primitives";
 /** Status actions, owned by the page (one save at a time). */
 export interface StatusActions {
   saving: { id: string; target: Status } | null;  // the one save in flight; every status button waits
-  confirming: string | null;                       // order id awaiting "Yes, delivered"
+  proof: Proof | null;                             // the order awaiting "Yes, delivered", with its photo
   waiting: Set<string>;                            // orders whose change is on the phone, not yet on the server (2B)
-  change: (item: DeliveryItem, target: Status) => void;
-  confirm: (id: string | null) => void;
+  change: (item: DeliveryItem, target: Status, photo?: Photo) => void;
+  take: (id: string, photo: Blob) => void;
+  cancel: () => void;
   blocked?: boolean;  // 4D: the route is being recalculated or located; every status action waits
+}
+
+/** Opens the phone's camera. Completed starts here, so nothing is completed without a photo. Key it by order: if the next stop changes
+ * while the camera is open, the photo is dropped and never lands on another order. */
+function CameraButton({ item, actions, ...button }: { item: DeliveryItem; actions: StatusActions } & ComponentProps<"button">) {
+  const camera = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden data-testid="camera"
+        onChange={(e) => { const photo = e.target.files?.[0]; if (photo) actions.take(item.id, photo); e.target.value = ""; }} />
+      <button type="button" {...button} onClick={() => camera.current?.click()} />
+    </>
+  );
+}
+
+function ProofPhoto({ proof }: { proof: Proof }) {
+  // Always the same height: the buttons below do not move when the photo is ready.
+  return (
+    <div className="mb-3 flex h-28 items-center justify-center gap-3">
+      {proof.failed ? <p role="alert"><StatusDot tone="red">Photo not usable. Take it again.</StatusDot></p>
+        : !proof.photo ? <p role="status" className="text-rw-muted">Preparing photo…</p>
+        : <>
+          <img src={`data:image/jpeg;base64,${proof.photo.image}`} alt="Your photo of the delivery" className="h-full min-w-0 rounded-[13px] object-contain" />
+          {proof.photo.lat === null && <StatusDot tone="amber">No location</StatusDot>}
+        </>}
+    </div>
+  );
 }
 
 const big = "flex min-h-14 items-center justify-center rounded-full border-2 text-lg font-extrabold disabled:opacity-40";
@@ -81,13 +110,14 @@ function NextStop({ view, next, done, total, actions, onDone }: {
   const call = telLink(item.contact);
   const busy = !!actions?.saving || !!actions?.blocked;
   const saving = actions?.saving?.id === item.id ? actions.saving.target : null;
+  const photo = actions?.proof?.photo;
   return (
     <section aria-labelledby="stop-name" data-testid="next-customer" data-order={item.order_code} className="flex flex-1 flex-col">
       <p className="mt-8 text-[13px] font-extrabold uppercase tracking-[0.14em] text-rw-tealdark" data-testid="next-customer-label">
         {returning ? "Return stop" : `${stale ? "Next in saved order" : "Next stop"} · ${done + 1} of ${total}`}
       </p>
       <h1 id="stop-name" data-testid="next-name" className="mt-3 text-[38px] font-extrabold leading-[1.05] tracking-[-0.035em] [overflow-wrap:anywhere]">{item.customer_name}</h1>
-      <p className="mt-4 text-xl font-extrabold [overflow-wrap:anywhere]">{item.product}</p>
+      <p className="mt-4 text-xl font-extrabold [overflow-wrap:anywhere]">{goods(item)}</p>
       <p className="mt-1 text-[17px] text-rw-muted" data-testid="next-code">{item.order_code}</p>
       {item.instructions && <p className="mt-3 text-[17px] font-bold [overflow-wrap:anywhere]" data-testid="next-instructions">{item.instructions}</p>}
       {others > 0 && <p data-testid="next-others" className="mt-4 rounded-[13px] border-2 border-rw-ink bg-rw-yellow px-4 py-3 text-xl font-extrabold tracking-[-0.02em]">+{others} more {others === 1 ? "customer" : "customers"} at this stop</p>}
@@ -95,13 +125,17 @@ function NextStop({ view, next, done, total, actions, onDone }: {
       {stale && <p className="mt-2" data-testid="next-stale"><StatusDot tone="amber">Route out of date</StatusDot></p>}
 
       <div className="mt-auto pt-8">
-        {actions?.confirming === item.id ? (
+        {actions?.proof?.id === item.id ? (
           <div data-testid="next-confirm" data-hold>
+            <ProofPhoto proof={actions.proof} />
             <p id="delivered-question" className="mb-3 text-center text-[17px] font-bold">Delivered? You cannot undo this.</p>
             {/* Cancel takes the place of Completed, so a double tap cannot confirm by accident. */}
-            <button type="button" className={`${big} ${teal} min-h-[58px] w-full text-xl`} disabled={busy} aria-busy={saving !== null}
-              onClick={() => actions.change(item, "Completed")}>{saving ? "Saving…" : "Yes, delivered"}</button>
-            <button type="button" className={`${big} mt-3 w-full border-rw-ink bg-rw-paper text-rw-ink`} disabled={busy} autoFocus aria-describedby="delivered-question" onClick={() => actions.confirm(null)}>Cancel</button>
+            <button type="button" className={`${big} ${teal} min-h-[58px] w-full text-xl`} disabled={busy || !photo} aria-busy={saving !== null}
+              onClick={() => photo && actions.change(item, "Completed", photo)}>{saving ? "Saving…" : "Yes, delivered"}</button>
+            <div className="mt-3 grid grid-cols-[0.72fr_1fr] gap-3">
+              <CameraButton key={item.id} item={item} actions={actions} className={`${big} border-rw-ink bg-rw-paper text-rw-ink`} disabled={busy}>Retake</CameraButton>
+              <button type="button" className={`${big} border-rw-ink bg-rw-paper text-rw-ink`} disabled={busy} autoFocus aria-describedby="delivered-question" onClick={actions.cancel}>Cancel</button>
+            </div>
           </div>
         ) : (
           <>
@@ -114,8 +148,8 @@ function NextStop({ view, next, done, total, actions, onDone }: {
                 ? <a href={call.href} data-testid="next-call" className={`${big} border-rw-ink bg-rw-paper text-rw-ink`} aria-label={`Call ${item.customer_name}, next customer (${item.order_code})`}>Call</a>
                 : <p className="col-span-2" data-testid="next-call-unavailable"><StatusDot tone="red">Calling unavailable: {call.issue}</StatusDot></p>}
               {actions && (
-                <button type="button" data-testid="next-completed" className={`${big} ${teal} ${call.href ? "" : "col-span-2"}`} disabled={busy}
-                  aria-label={`Completed, ${item.customer_name}`} onClick={() => actions.confirm(item.id)}>Completed</button>
+                <CameraButton key={item.id} item={item} actions={actions} data-testid="next-completed" className={`${big} ${teal} ${call.href ? "" : "col-span-2"}`} disabled={busy}
+                  aria-label={`Completed, ${item.customer_name}`}>Completed</CameraButton>
               )}
             </div>
           </>
@@ -227,7 +261,7 @@ function OrderRow({ item, stop, next = false, stale = false, actions, nav: stopN
             : <span className="sr-only">Pending</span>}
         </summary>
         <div className={`space-y-1 pb-4 text-base text-rw-muted [overflow-wrap:anywhere] ${inStop ? "" : "pl-9"}`}>
-          <p className="font-extrabold text-rw-ink" data-testid="product">{item.product}</p>
+          <p className="font-extrabold text-rw-ink" data-testid="product">{goods(item)}</p>
           <p data-testid="order-code">{item.order_code}</p>
           <p data-testid="contact">Contact: {item.contact || "—"}</p>
           {item.instructions && <p data-testid="instructions">Delivery instructions: {item.instructions}</p>}
@@ -254,19 +288,22 @@ const TARGETS: Record<"Pending" | "Postponed", { target: Status; label: string; 
   Postponed: [{ target: "Pending", label: "Return to Pending", style: "col-span-2" }],
 };
 
-/** The status actions of one Pending or Postponed order. Completed needs a second tap, because a rider cannot reopen it. */
+/** The status actions of one Pending or Postponed order. Completed needs a photo and a second tap, because a rider cannot reopen it. */
 function StatusControls({ item, actions }: { item: DeliveryItem; actions: StatusActions }) {
   const busy = actions.saving !== null || !!actions.blocked;
   const mine = actions.saving?.id === item.id;
   if (item.status === "Completed") return null;
-  if (actions.confirming === item.id && item.status === "Pending") {
+  if (actions.proof?.id === item.id && item.status === "Pending") {
+    const { photo } = actions.proof;
     return (
       <div className="pt-2" data-testid="confirm-delivered" data-hold>
+        <ProofPhoto proof={actions.proof} />
         <p className="font-bold text-rw-ink">Delivered? You cannot undo this.</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
-          <button type="button" className={`${outlinePill} border-rw-tealdark/40 bg-rw-teal`} disabled={busy} aria-busy={mine}
-            onClick={() => actions.change(item, "Completed")}>{mine ? "Saving…" : "Yes, delivered"}</button>
-          <button type="button" className={outlinePill} disabled={busy} onClick={() => actions.confirm(null)}>Cancel</button>
+          <button type="button" className={`${outlinePill} col-span-2 border-rw-tealdark/40 bg-rw-teal`} disabled={busy || !photo} aria-busy={mine}
+            onClick={() => photo && actions.change(item, "Completed", photo)}>{mine ? "Saving…" : "Yes, delivered"}</button>
+          <CameraButton item={item} actions={actions} className={outlinePill} disabled={busy}>Retake</CameraButton>
+          <button type="button" className={outlinePill} disabled={busy} onClick={actions.cancel}>Cancel</button>
         </div>
       </div>
     );
@@ -276,10 +313,9 @@ function StatusControls({ item, actions }: { item: DeliveryItem; actions: Status
       <div className="grid grid-cols-2 gap-2">
         {TARGETS[item.status].map((t) => {
           const saving = mine && actions.saving?.target === t.target;
-          return (
-            <button key={t.target} type="button" className={`${outlinePill} ${t.style}`} disabled={busy} aria-busy={saving} aria-label={`${t.label}: ${item.order_code}`}
-              onClick={() => (t.target === "Completed" ? actions.confirm(item.id) : actions.change(item, t.target))}>{saving ? "Saving…" : t.label}</button>
-          );
+          const button = { className: `${outlinePill} ${t.style}`, disabled: busy, "aria-busy": saving, "aria-label": `${t.label}: ${item.order_code}`, children: saving ? "Saving…" : t.label };
+          return t.target === "Completed" ? <CameraButton key={t.target} item={item} actions={actions} {...button} />
+            : <button key={t.target} type="button" {...button} onClick={() => actions.change(item, t.target)} />;
         })}
       </div>
     </div>

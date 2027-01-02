@@ -3,7 +3,7 @@ import type { DeliveryItem, DeliveryView, Status } from "./api";
 import { nextDelivery } from "./next";
 
 const item = (code: string, status: Status = "Pending"): DeliveryItem => ({
-  id: `id-${code}`, order_code: code, customer_name: `Customer ${code}`, product: "Synthetic parcel", contact: "0000000001",
+  id: `id-${code}`, order_code: code, customer_name: `Customer ${code}`, product: "Synthetic parcel", quantity: null, contact: "0000000001",
   instructions: null, status, version: 1, location: { lat: 28.69, lng: 77.21 }, location_issue: null,
 });
 /** A saved stop with the 4C shared-stop fields (the server sends them for every stop). */

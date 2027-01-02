@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type AdminStatus, type HistoryDelivery, type HistoryDetail, type HistoryRound } from "../api";
+import DeliveryPhoto from "../components/DeliveryPhoto";
 import { useErrorHandler } from "../useRounds";
 import { Card, cardTitle, PageHeader, quietButton, StatusDot, type Tone } from "../ui/primitives";
 
@@ -91,13 +92,14 @@ function Deliveries({ detail }: { detail: HistoryDetail }) {
       <td className="py-3 pr-3 text-[17px] font-extrabold max-md:p-0">{d.customer}</td>
       <td className="py-3 pr-3 text-[15px] text-rw-muted max-md:col-start-2 max-md:row-start-2 max-md:p-0"><span className="sr-only md:hidden">Rider: </span>{d.rider ?? "—"}</td>
       <td className="py-3 text-base max-md:col-start-3 max-md:row-start-1 max-md:p-0"><StatusDot tone={TONE[d.status]}>{d.status}</StatusDot>{d.reason && <span className="block max-w-[260px] break-words text-[15px] text-rw-muted">{d.reason}</span>}</td>
+      <td className="py-2 pl-4 max-md:col-span-3 max-md:p-0">{d.photo && <DeliveryPhoto orderId={d.id} name={d.customer} photo={d.photo} />}</td>
     </tr>
   );
   return (
     <>
       <table className="mt-3 w-full border-t border-rw-divider" data-testid="deliveries">
         <caption className="sr-only">Deliveries in {detail.round.label}</caption>
-        <thead className="sr-only"><tr><th>Time</th><th>Customer</th><th>Rider</th><th>Status</th></tr></thead>
+        <thead className="sr-only"><tr><th>Time</th><th>Customer</th><th>Rider</th><th>Status</th><th>Photo</th></tr></thead>
         <tbody>{detail.rows.map(row)}</tbody>
       </table>
       {detail.rows.length === 0 && <p className="mt-3 text-[15px] text-rw-muted">No deliveries match.</p>}

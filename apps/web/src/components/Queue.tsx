@@ -1,5 +1,6 @@
 import type { DeliveryItem, DeliveryView, Status } from "../api";
 import type { Change } from "../offline/queue";
+import type { Photo } from "../photo";
 import { inputClass, outlinePill, StatusDot } from "../ui/primitives";
 
 /** " · 2 queued", or nothing. */
@@ -31,7 +32,7 @@ export function RoundSelect({ rounds, value, onChange }: { rounds: { id: string;
 
 /** Changes the server refused, until the rider retries or dismisses them. The orders themselves show the server's status. */
 export function NotSaved({ refused, view, onRetry, onDismiss }: {
-  refused: Change[]; view: DeliveryView; onRetry: (item: DeliveryItem, target: Status) => void; onDismiss: (c: Change) => void;
+  refused: Change[]; view: DeliveryView; onRetry: (item: DeliveryItem, target: Status, photo?: Photo) => void; onDismiss: (c: Change) => void;
 }) {
   const items = [...view.sequence.flatMap((s) => s.orders), ...view.unsequenced, ...view.postponed, ...view.completed];
   return refused.map((c) => {
@@ -41,7 +42,7 @@ export function NotSaved({ refused, view, onRetry, onDismiss }: {
         <StatusDot tone="red">Not saved: {c.status}</StatusDot>
         <p className="pl-4 text-rw-muted">{item ? `${item.customer_name} · now ${item.status}` : `${c.order_code} · not on this route`}</p>
         <div className="mt-2 flex gap-2 pl-4">
-          {item && item.status !== "Completed" && item.status !== c.status && <button type="button" className={outlinePill} onClick={() => onRetry(item, c.status)}>Retry</button>}
+          {item && item.status !== "Completed" && item.status !== c.status && <button type="button" className={outlinePill} onClick={() => onRetry(item, c.status, c.photo)}>Retry</button>}
           <button type="button" className={outlinePill} onClick={() => onDismiss(c)}>Dismiss</button>
         </div>
       </div>

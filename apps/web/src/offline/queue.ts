@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
+import type { Photo } from "../photo";
 import { ApiError, type DeliveryItem, type DeliveryView, type Status, type StatusResult } from "../api";
 
 // The rider's status changes on their way to the server (step 2B). A change is written to the phone BEFORE it is sent and leaves the
 // phone only when the server has answered it, so neither a reload nor a lost answer loses it. The server knows each change by its
-// `op_id` and applies it once. No customer detail is kept here: the queue outlives a log-out and waits for the same rider.
+// `op_id` and applies it once. The queue outlives a log-out and waits for the same rider. It keeps no customer detail except the photo
+// of a delivery, which travels inside its change and leaves the phone with it.
 
 export interface Change {
   username: string;
@@ -12,6 +14,7 @@ export interface Change {
   order_code: string;
   status: Status;
   version: number | null;   // the order version it is based on; null: whatever the change before it on the same order leads to
+  photo?: Photo;            // the proof of a Completed
   refused?: true;           // the server said no: shown as "Not saved" until the rider retries or dismisses it
 }
 
@@ -44,7 +47,7 @@ export async function update(change: (q: Change[]) => Change[] = (q) => q): Prom
 const newId = () => "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16));
 
 /** Queue one tap. The server lets a rider complete only a Pending order, so completing a Postponed one is two changes. */
-export function enqueue(username: string, item: DeliveryItem, target: Status): Promise<Change[]> {
+export function enqueue(username: string, item: DeliveryItem, target: Status, photo?: Photo): Promise<Change[]> {
   const steps: Status[] = item.status === "Postponed" && target === "Completed" ? ["Pending", "Completed"] : [target];
   return update((all) => {
     const q = all.filter((c) => !(c.refused && c.username === username && c.order_id === item.id));   // a new tap answers an old "Not saved"
@@ -52,6 +55,7 @@ export function enqueue(username: string, item: DeliveryItem, target: Status): P
     return [...q, ...steps.map((status, i): Change => ({
       username, op_id: newId(), order_id: item.id, order_code: item.order_code, status,
       version: waiting || i > 0 ? null : Math.max(item.version, acked.get(item.id) ?? 0),
+      ...(status === "Completed" && photo && { photo }),
     }))];
   });
 }

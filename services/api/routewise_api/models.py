@@ -2,8 +2,8 @@
 rider-chosen destinations and confirmations), Phase 2B planning (modes, locks, priorities,
 planning runs, versioned plans and assignment linkage), Phase 4B rider route revisions
 (a rider's own reroute layered on the immutable round plan) and Phase 4C same-building stop
-groups (`orders.building_id`, no table of its own). No offline structures, and no column
-anywhere stores a rider's device position."""
+groups (`orders.building_id`, no table of its own). No offline structures. A rider's device position
+is stored in one place only: with the photo that proves a delivery (`delivery_photos`), for 15 days."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -90,6 +91,7 @@ class Rider(Base):
     display_name: Mapped[str] = mapped_column(String(100), nullable=False)
     vehicle: Mapped[str | None] = mapped_column(String(16), nullable=True)  # default for new round configurations
     place: Mapped[str | None] = mapped_column(String(1), nullable=True)  # the only place they deliver from; NULL: not set yet
+    online: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))  # the rider's own switch: only an Online rider is offered a round
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
 
 
@@ -102,6 +104,7 @@ class Session(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    push_endpoint: Mapped[str | None] = mapped_column(String(1000), nullable=True)  # where this signed-in phone takes notifications; ends with the session
 
 
 class AccountEvent(Base):
@@ -221,11 +224,16 @@ class RoundRider(Base):
         CheckConstraint("confirmed_version IS NULL OR confirmed_version BETWEEN 1 AND config_version",
                         name="ck_round_riders_confirmed_version"),
         CheckConstraint("route_version >= 1", name="ck_round_riders_route_version"),
+        CheckConstraint("offer IN ('open','accepted','rejected')", name="ck_round_riders_offer"),
+        CheckConstraint("offer <> 'rejected' OR NOT participating", name="ck_round_riders_rejected_is_out"),
     )
 
     round_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("delivery_rounds.id", ondelete="CASCADE"), primary_key=True)
     rider_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("riders.id", ondelete="RESTRICT"), primary_key=True, index=True)
     participating: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    # The rider's answer to being added to this round. 'accepted' also stands for riders added before offers existed.
+    offer: Mapped[str] = mapped_column(String(8), nullable=False, server_default=text("'accepted'"))
+    picked_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # the rider has the goods of this round
     vehicle: Mapped[str] = mapped_column(String(16), nullable=False)
     capacity: Mapped[int] = mapped_column(Integer, nullable=False)
     start_kind: Mapped[str] = mapped_column(String(16), nullable=False)
@@ -351,6 +359,25 @@ class StatusOperation(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False)  # the order's version right after the change
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class DeliveryPhoto(Base):
+    """The rider's proof of one delivery: the photo, and when and where the phone says it was taken. The image is a shop or a front
+    door, so it is customer data: retention.py deletes the whole row 15 days after it arrived."""
+
+    __tablename__ = "delivery_photos"
+    __table_args__ = (
+        CheckConstraint("(lat IS NULL) = (lng IS NULL) AND (lat IS NULL) = (accuracy_m IS NULL)", name="ck_delivery_photos_position"),
+    )
+
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), primary_key=True)
+    rider_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("riders.id", ondelete="RESTRICT"), nullable=False)
+    image: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)  # JPEG, compressed on the phone
+    taken_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)  # the phone's clock
+    lat: Mapped[float | None] = mapped_column(Double, nullable=True)  # NULL: the phone had no position
+    lng: Mapped[float | None] = mapped_column(Double, nullable=True)
+    accuracy_m: Mapped[float | None] = mapped_column(Double, nullable=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)  # ours; the 15 days count from here
 
 
 class PlanningRun(Base):

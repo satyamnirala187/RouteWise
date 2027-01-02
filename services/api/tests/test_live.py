@@ -126,9 +126,9 @@ def test_nothing_private_leaves_the_server(world):
     rider_sets(w, "Rider A", code, "Postponed")
     resp = live(w)
     body = resp.json()
-    assert set(body) == {"generated_at", "round", "totals", "riders", "attention"}
+    assert set(body) == {"generated_at", "round", "totals", "riders", "attention", "photos"}
     assert set(body["round"]) == {"id", "label"} and set(body["totals"]) == {"orders", "completed", "pending", "not_delivered"}
-    assert all(set(r) == {"id", "name", "done", "total", "state"} for r in body["riders"])
+    assert all(set(r) == {"id", "name", "done", "total", "state", "picked_up"} for r in body["riders"])
     assert all(set(a) == {"code", "rider", "count"} for a in body["attention"])
     for secret in ["Test Customer", "0000000", "geo:0,0", "instructions", "contact", "lat", "lng", "location", "position", "destination",
                    "rider_a", "rider_b", "RW-P0", *PRIVATE]:

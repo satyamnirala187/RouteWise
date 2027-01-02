@@ -36,6 +36,7 @@ DEPOT_NAMES = {"office": "Office", "warehouse": "Warehouse"}
 DESTINATION_NAMES = {"office": "Office", "warehouse": "Warehouse", "home": "Home", "last_stop": "Last stop",
                      "custom": "Custom"}
 PRIVATE_KINDS = ("home", "custom")
+PLACE_DEPOT = {"A": "office", "B": "warehouse"}  # Place A is the Office, Place B the Warehouse
 
 
 # ------------------------------------------------------------------ locking and versions
@@ -151,7 +152,7 @@ def depot_view(d: Depot, area: ServiceArea) -> dict:
 
 def rider_profile_view(r: Rider, u: User) -> dict:
     return {"id": str(r.id), "username": u.username, "display_name": r.display_name, "default_vehicle": r.vehicle,
-            "place": r.place, "account_active": u.active, "version": r.version}
+            "place": r.place, "online": r.online, "account_active": u.active, "version": r.version}
 
 
 def admin_round_rider_view(rr: RoundRider, rider: Rider, user: User, endpoint: RiderEndpoint | None,
@@ -164,6 +165,7 @@ def admin_round_rider_view(rr: RoundRider, rider: Rider, user: User, endpoint: R
         "username": user.username,
         "account_active": user.active,
         "participating": rr.participating,
+        "offer": rr.offer,
         "vehicle": rr.vehicle,
         "capacity": rr.capacity,
         "start": rr.start_kind,
@@ -233,6 +235,8 @@ def configuration_blockers(db: DBSession, round_id: uuid.UUID, area: ServiceArea
             blockers.append(who | {"code": issue["code"], "reason": f"{rider.display_name}: {issue['reason']}."})
         if is_confirmed(rr):
             confirmed += 1
+        elif rr.offer == "open":
+            blockers.append(who | {"code": "offer_open", "reason": f"{rider.display_name} has not accepted this round yet."})
         elif rr.confirmed_version is None:
             blockers.append(who | {"code": "not_confirmed",
                                    "reason": f"{rider.display_name} has not confirmed their setup for this round."})

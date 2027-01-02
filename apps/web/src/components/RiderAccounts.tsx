@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, ApiError, GOODS_PLACES, VEHICLE_LABEL, type GoodsPlace, type RiderProfile, type Vehicle } from "../api";
+import { api, ApiError, GOODS_PLACES, SESSION_CHECK_TIMEOUT_MS, VEHICLE_LABEL, type GoodsPlace, type RiderProfile, type Vehicle } from "../api";
 import { blackPill, Card, cardTitle, inputClass, outlinePill, quietButton, StatusDot } from "../ui/primitives";
 import { Message, type Note } from "./ui";
 
@@ -52,7 +52,7 @@ export function useSend(onUnauthorized: () => void) {
   async function send<T>(path: string, method: string, json: object | undefined, done: (answer: T) => Note) {
     setBusy(true); setNote(null); setConflict(false);
     try {
-      setNote(done(await api<T>(path, { method, json })));
+      setNote(done(await api<T>(path, { method, json, signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS) })));
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) return onUnauthorized();
       setConflict(err instanceof ApiError && err.status === 409);

@@ -34,6 +34,11 @@ def like_pattern(q: str) -> str:
     return "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
+def photo_view(photo) -> dict | None:
+    """What the office sees with a delivery photo: when and where it was taken. None: there is none, or it was deleted."""
+    return {"time": clock_time(photo.taken_at), "lat": photo.lat, "lng": photo.lng, "accuracy_m": photo.accuracy_m} if photo.taken_at else None
+
+
 def clock_time(completed_at: datetime | None) -> str | None:
     """HH:MM in IST, or None when the completion time is unknown (orders completed before it was recorded). Never invented."""
     return completed_at.astimezone(DELIVERY_TZ).strftime("%H:%M") if completed_at else None

@@ -4,7 +4,7 @@ import { enqueue, sync, update, withQueue, type Change } from "./queue";
 
 // jsdom has no IndexedDB: the queue is in memory here. The stored one is tested in the browser (fastapi-offline-queue.spec.ts).
 let n = 0;
-const item = (status: Status, version = 5): DeliveryItem => ({ id: `o${n}`, order_code: `RW-${n}`, customer_name: "Asha Rao", product: "Lamp", contact: "9876543210", instructions: "Gate 2",
+const item = (status: Status, version = 5): DeliveryItem => ({ id: `o${n}`, order_code: `RW-${n}`, customer_name: "Asha Rao", product: "Lamp", quantity: 1, contact: "9876543210", instructions: "Gate 2",
   status, version, location: { lat: 28.69, lng: 77.21 }, location_issue: null });
 const ok = (version: number) => ({ changed: true, version, order: null, view: null }) as StatusResult;
 const queue = () => update();
@@ -17,6 +17,17 @@ describe("the queue of status changes", () => {
     expect(Object.keys(c).sort()).toEqual(["op_id", "order_code", "order_id", "status", "username", "version"]);
     expect(c).toMatchObject({ username: "asha", order_code: `RW-${n}`, status: "Completed", version: 5 });
     expect(c.op_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+
+  it("keeps the photo with its Completed until the server has it, also when it was refused", async () => {
+    const photo = { image: "/9j/AAAA", taken_at: "2027-01-02T09:00:00Z", lat: 28.69, lng: 77.21, accuracy_m: 9 };
+    await enqueue("asha", item("Postponed"), "Completed", photo);
+    expect((await queue()).map((c) => [c.status, c.photo])).toEqual([["Pending", undefined], ["Completed", photo]]);
+    await sync("asha", () => Promise.reject(new ApiError(409, "x")));
+    expect(await queue()).toMatchObject([{ status: "Completed", refused: true, photo }]);   // Retry sends the same photo
+    await enqueue("asha", item("Pending"), "Completed", photo);
+    await sync("asha", async () => ok(7));
+    expect(await queue()).toEqual([]);
   });
 
   it("sends a rider's own changes in order, each based on what the one before it led to", async () => {

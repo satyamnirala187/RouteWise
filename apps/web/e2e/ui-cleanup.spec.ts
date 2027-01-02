@@ -3,7 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { Api, ensureDepots, expectNoHorizontalOverflow, gotoRound, gotoTool, newPage, prepareRound, riderIds, signIn } from "./phase2-helpers";
+import { Api, ensureDepots, expectNoHorizontalOverflow, gotoRound, gotoTool, newPage, prepareRound, riderIds, signIn, state } from "./phase2-helpers";
 import { comeBack, newRound, ordersOf, plan, shooter } from "./phase3-helpers";
 import { PT } from "./phase4d-helpers";
 
@@ -28,6 +28,10 @@ test("rider: from choosing a destination to a finished route, without cards, fil
   await signIn(rp, "p2_chitra");
   await gotoRound(rp, "/rider", rid);
 
+  const offer = rp.locator(`[data-testid=offer][data-round="${rid}"]`);
+  await clean(rp);
+  await shot(rp, "rider-0-offer");
+  await offer.getByRole("button", { name: "Accept" }).click();
   await expect(rp.getByTestId("no-deliveries")).toHaveText("No route yet");
   const destination = rp.getByTestId("destination-card");
   await expect(destination.getByRole("button")).toHaveText(["Confirm destination"]);
@@ -73,7 +77,10 @@ test("rider: the round list appears only with two unfinished rounds, and names n
   const id = `one_round_${test.info().project.name}`;
   await admin.ok("POST", "/api/admin/riders", { display_name: "Synthetic Rider", username: id, password: "synthetic-password-1", default_vehicle: "scooter", place: "A" });
   const rider = (await riderIds(admin))[id];
-  const join = async () => { const rid = await newRound(admin); await admin.ok("PUT", `/api/admin/rounds/${rid}/riders/${rider}`, { vehicle: "scooter", capacity: 8, start: "office" }); return rid; };
+  state.passwords[id] = "synthetic-password-1";
+  const phone = await Api.login(id);
+  await phone.ok("PUT", "/api/rider/availability", { online: true });
+  const join = async () => { const rid = await newRound(admin); await admin.ok("PUT", `/api/admin/rounds/${rid}/riders/${rider}`, { vehicle: "scooter", capacity: 8, start: "office" }); await phone.ok("POST", `/api/rider/rounds/${rid}/offer`, { accept: true }); return rid; };
   const one = await join();
   const rp = await newPage(browser);
   await rp.goto("/login");
@@ -161,7 +168,7 @@ test("admin: Round setup and Same-building stops say what is true and nothing mo
   await bilal.scrollIntoViewIfNeeded();
   await shot(ap, "admin-2-saved", true);
   await gotoTool(ap, "Plan options", rid);
-  await expect(ap.getByTestId("configuration-blockers")).toContainText("Bilal has not confirmed");
+  await expect(ap.getByTestId("configuration-blockers")).toContainText("Bilal has not accepted this round yet");
   await clean(ap);
   await shot(ap, "admin-3-plan-options", true);
   await gotoRound(ap, "/admin/prepare", rid);

@@ -53,9 +53,10 @@ def new_round(prefix: str, orders: int, riders: int) -> tuple[str, list[Client]]
         name, password = f"{prefix}{k + 1}", os.urandom(12).hex()
         vehicle = ("scooter", "bike")[k % 2]
         rider = admin("POST", "/api/admin/riders", json={"username": name, "display_name": name, "default_vehicle": vehicle, "place": "A", "password": password})
+        c = Client(name, password)
+        c("PUT", "/api/rider/availability", json={"online": True})
         admin("PUT", f"/api/admin/rounds/{rid}/riders/{rider['id']}",
               json={"vehicle": vehicle, "capacity": orders // riders + 2, "start": ("office", "warehouse")[k // 2 % 2]})
-        c = Client(name, password)
         c("PUT", f"/api/rider/rounds/{rid}/destination", json={"kind": ("last_stop", "office", "warehouse")[k % 3]})
         c("POST", f"/api/rider/rounds/{rid}/confirm", json={"config_version": c("GET", f"/api/rider/rounds/{rid}")["config_version"]})
         clients.append(c)

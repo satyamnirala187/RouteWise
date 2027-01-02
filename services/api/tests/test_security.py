@@ -130,7 +130,7 @@ def test_a_rider_outside_the_round_gets_nothing_from_any_endpoint(world, app, db
     make_user(app, "stranger", "rider")
     stranger = Browser(app)
     stranger.login("stranger")
-    bodies = {"destination": {"kind": "office"}, "confirm": {"config_version": 1},
+    bodies = {"availability": {}, "offer": {"accept": True}, "destination": {"kind": "office"}, "confirm": {"config_version": 1},
               "status": {"status": "Completed", "expected_version": 1, "op_id": str(uuid.uuid4())},
               "reroute": {"origin": {"kind": "configured_start"}, "expected_plan_version": 1, "expected_revision": 0}}
     names = [n for n, in db.execute(select(Order.customer_name))]
@@ -145,7 +145,7 @@ def test_a_rider_outside_the_round_gets_nothing_from_any_endpoint(world, app, db
             assert r.status_code == 404, (method, path, r.status_code, r.text[:200])
             checked += 1
         else:
-            assert r.status_code == 200 and (r.json() == [] or r.json()["rounds"] == []), path
+            assert r.status_code == 200 and (r.json() == [] or not r.json().get("rounds")), path
         assert not any(n in r.text for n in names), path
     assert checked >= 8
     db.rollback()

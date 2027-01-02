@@ -5,7 +5,7 @@ they are never accepted as command-line arguments, so they don't land in shell h
   .venv/bin/python -m routewise_api.cli create-user --username rider1 --role rider --name "Rider One" --vehicle scooter
   .venv/bin/python -m routewise_api.cli set-password --username rider1
   .venv/bin/python -m routewise_api.cli deactivate --username rider1
-  .venv/bin/python -m routewise_api.cli purge          # nightly: customer details of rounds finished 30 days ago
+  .venv/bin/python -m routewise_api.cli purge          # nightly: customer details of rounds finished 30 days ago, delivery photos after 15 days
 """
 
 from __future__ import annotations
