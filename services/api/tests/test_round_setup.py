@@ -162,7 +162,7 @@ def test_admin_lists_and_edits_rider_profiles(world):
     w = world
     riders = w.admin.get("/api/admin/riders").json()
     assert [r["display_name"] for r in riders] == ["Rider A", "Rider B", "Rider C"]
-    assert set(riders[0]) == {"id", "username", "display_name", "default_vehicle", "account_active", "version"}
+    assert set(riders[0]) == {"id", "username", "display_name", "default_vehicle", "place", "account_active", "version"}
     r = w.admin.send("PATCH", f"/api/admin/riders/{w.c}", json={"version": 1, "display_name": " Rider C2 ",
                                                                   "default_vehicle": "bike"})
     assert r.status_code == 200 and (r.json()["display_name"], r.json()["default_vehicle"], r.json()["version"]) == \

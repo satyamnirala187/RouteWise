@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import {
-  api, ApiError, farPins, KIND_LABEL, type AdminOrder, type FarPin, type Plan, type PlanningRun, type PlanRoute, type PlanVersion, type RoundRider,
+  api, ApiError, farPins, KIND_LABEL, GOODS_PLACES, type AdminOrder, type FarPin, type GoodsPlace, type Plan, type PlanningRun, type PlanRoute, type PlanVersion, type RoundRider,
   type RunState, type SkippedRow, type StopGroupOverview,
 } from "../api";
 import ImportSheet from "../components/ImportSheet";
@@ -35,6 +35,7 @@ export function maskPhone(contact: string): string | null {
   return digits.length >= 8 ? `${digits.slice(0, 2)}XXX XXXXX` : null;
 }
 const needsFix = (o: AdminOrder) => o.status !== "Not delivered" && (o.location.state !== "resolved" || o.location.in_service_area === false);
+const goods = (o: AdminOrder) => (o.quantity ? `${o.product} × ${o.quantity}` : o.product);
 const riderReady = (r: RoundRider) => r.confirmation.state === "confirmed" && r.issues.length === 0;
 const minutes = (s: number) => Math.max(1, Math.round(s / 60));
 
@@ -187,7 +188,7 @@ export default function PreparePage({ onUnauthorized }: { onUnauthorized: () => 
   const planText = PLAN_TEXT[planState];
   const problem: Problem | null = refusal ?? (run && RUN_PROBLEM[run.state] ? { title: RUN_PROBLEM[run.state]!, message: run.error?.message ?? "", details: run.error?.details ?? [] } : null);
   const byId = Object.fromEntries(list.map((o) => [o.id, o]));
-  const roundLabel = rounds.find((r) => r.id === roundId)?.label;
+  const { label: roundLabel, place = null } = rounds.find((r) => r.id === roundId) ?? {};
   const eyebrow = !roundLabel || roundLabel.startsWith("Today") ? "Today's round" : roundLabel;
   const open = (d: NonNullable<Drawer>) => () => setDrawer(d);
 
@@ -206,7 +207,7 @@ export default function PreparePage({ onUnauthorized }: { onUnauthorized: () => 
   return (
     <>
       <PageHeader eyebrow={eyebrow} title="Prepare the round."
-        subtitle={orders === null ? " " : `${list.length} orders · ${participating.length} riders · ${planText.subtitle}`}
+        subtitle={orders === null ? " " : `${place ? `Place ${place} · ` : ""}${list.length} orders · ${participating.length} riders · ${planText.subtitle}`}
         action={
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
             {rounds.length > 1 && (
@@ -286,10 +287,10 @@ export default function PreparePage({ onUnauthorized }: { onUnauthorized: () => 
         {drawerOrder && <FixPin key={drawerOrder.id} order={drawerOrder} onSaved={saved} onUnauthorized={onUnauthorized} />}
       </Sheet>
       <Sheet open={drawer?.kind === "order" && !!drawerOrder} onClose={close} title={drawerOrder?.customer_name ?? "Order"} variant="drawer">
-        {drawerOrder && <div className="mt-4"><OrderEditor key={drawerOrder.id} order={drawerOrder} riders={participating} onSaved={saved} onUnauthorized={onUnauthorized} /></div>}
+        {drawerOrder && <div className="mt-4"><OrderEditor key={drawerOrder.id} order={drawerOrder} place={place} riders={participating} onSaved={saved} onUnauthorized={onUnauthorized} /></div>}
       </Sheet>
       <Sheet open={drawer?.kind === "row"} onClose={close} title={drawer?.kind === "row" ? `Fix row ${drawer.row.row}` : ""} variant="drawer">
-        {drawer?.kind === "row" && roundId && <FixRow roundId={roundId} row={drawer.row} onSaved={close} onUnauthorized={onUnauthorized} />}
+        {drawer?.kind === "row" && roundId && <FixRow roundId={roundId} place={place} row={drawer.row} onSaved={close} onUnauthorized={onUnauthorized} />}
       </Sheet>
       <Sheet open={far.length > 0} onClose={() => setFar([])} title={far.length === 1 ? "1 pin is far from a road" : `${far.length} pins are far from a road`} variant="sheet">
         <ul className="mt-4 max-h-[36dvh] overflow-y-auto" data-testid="far-pins">
@@ -306,7 +307,7 @@ export default function PreparePage({ onUnauthorized }: { onUnauthorized: () => 
       {importer}
       <Sheet open={!!tool} onClose={close} title={tool ? TOOL_TITLE[tool] : ""} variant="drawer" wide>
         <div className="mt-4">
-          {tool === "setup" && <RoundSetup key={roundId} roundId={roundId!} onPlan={open({ kind: "plan" })} onUnauthorized={onUnauthorized} />}
+          {tool === "setup" && <RoundSetup key={roundId} roundId={roundId!} place={place} onPlan={open({ kind: "plan" })} onUnauthorized={onUnauthorized} />}
           {tool === "plan" && <PlanOptions key={roundId} roundId={roundId!} onSetup={open({ kind: "setup" })} onUnauthorized={onUnauthorized} />}
           {tool === "office" && <OfficeRiders onUnauthorized={onUnauthorized} />}
         </div>
@@ -348,7 +349,7 @@ function SkippedRows({ rows, onFix }: { rows: SkippedRow[]; onFix: (row: Skipped
 }
 
 /** The skipped row's values were never stored, so the admin enters them again; the row then becomes an order of this round. */
-function FixRow({ roundId, row, onSaved, onUnauthorized }: { roundId: string; row: SkippedRow; onSaved: () => void; onUnauthorized: () => void }) {
+function FixRow({ roundId, place, row, onSaved, onUnauthorized }: { roundId: string; place: GoodsPlace | null; row: SkippedRow; onSaved: () => void; onUnauthorized: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -372,6 +373,10 @@ function FixRow({ roundId, row, onSaved, onUnauthorized }: { roundId: string; ro
       <ul>{row.reasons.map((r) => <li key={r}><StatusDot tone="amber">{r}</StatusDot></li>)}</ul>
       {field("customer_name", "Name", { required: true })}
       {field("product", "Product", { required: true })}
+      {field("quantity", "Quantity", { required: true, type: "number", min: 1, max: 9999, step: 1, inputMode: "numeric" })}
+      {place && <label className="block text-base font-bold">Place
+        <select name="place" required defaultValue="" className={`${inputClass} mt-1 font-normal`}><option value="" disabled>Choose</option>{GOODS_PLACES.map((p) => <option key={p}>{p}</option>)}</select>
+      </label>}
       {field("contact", "Contact", { required: true, inputMode: "tel" })}
       {field("location_link", "Google Maps link")}
       {field("instructions", "Delivery instructions")}
@@ -403,7 +408,7 @@ function OrdersTable({ orders, names, onFix, onOrder }: { orders: AdminOrder[]; 
                     </button>
                     <span className="flex flex-wrap gap-1 empty:hidden"><PlanningBadges order={o} names={names} /></span>
                   </td>
-                  <td className="min-w-0 break-words border-b border-rw-divider px-3 py-[11px] text-[15px] text-rw-muted max-md:col-start-1 max-md:border-0 max-md:p-0"><span className="sr-only md:hidden">Product: </span>{o.product}</td>
+                  <td className="min-w-0 break-words border-b border-rw-divider px-3 py-[11px] text-[15px] text-rw-muted max-md:col-start-1 max-md:border-0 max-md:p-0"><span className="sr-only md:hidden">Product: </span>{goods(o)}</td>
                   <td className="border-b border-rw-divider px-3 py-[11px] max-md:col-start-2 max-md:row-start-1 max-md:border-0 max-md:p-0">
                     {fix
                       ? <button type="button" aria-label={`Fix pin, ${o.customer_name}`} onClick={() => onFix(o.id)} className="-m-2 inline-flex min-h-11 items-center rounded-full p-2 text-base"><StatusDot tone={s.tone}>{s.text}</StatusDot></button>
@@ -443,7 +448,7 @@ function Routes({ plan, orders, stale, onOrder }: { plan: Plan; orders: Record<s
                       return (
                         <button key={ref.id} type="button" onClick={() => onOrder(ref.id)} className="block min-h-11 w-full min-w-0 text-left">
                           <span className="block break-words text-[17px] font-extrabold leading-tight" data-testid="stop-order">{o?.customer_name ?? ref.order_code}</span>
-                          {o && <span className="block break-words text-[15px] text-rw-muted">{o.product}</span>}
+                          {o && <span className="block break-words text-[15px] text-rw-muted">{goods(o)}</span>}
                         </button>
                       );
                     })}

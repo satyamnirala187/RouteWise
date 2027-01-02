@@ -10,6 +10,7 @@ export interface SessionInfo {
   role: Role;
   rider_name: string | null;
   csrf_token: string;
+  must_change_password: boolean;   // a temporary password: the API refuses everything else until it is replaced
 }
 
 export class ApiError extends Error {
@@ -118,6 +119,13 @@ export async function login(username: string, password: string): Promise<Session
   return s;
 }
 
+export async function replaceTemporaryPassword(password: string): Promise<SessionInfo> {
+  await api("/api/auth/password", { method: "POST", json: { password } });
+  const s = await loadSession();   // a new session, with its own CSRF token
+  if (!s) throw new ApiError(401, "Please sign in again.");
+  return s;
+}
+
 export async function logout(): Promise<void> {
   deleteRoute();
   setLogoutPending(true);
@@ -133,6 +141,9 @@ export async function logout(): Promise<void> {
 }
 
 // ---- domain types
+/** Where a round's goods are kept. A round has one place, and its riders deliver from that one only. */
+export type GoodsPlace = "A" | "B";
+export const GOODS_PLACES: GoodsPlace[] = ["A", "B"];
 export type Status = "Pending" | "Postponed" | "Completed";
 /** What the admin sees and sets. A rider never sees a closed (Not delivered) order. */
 export type AdminStatus = Status | "Not delivered";
@@ -154,6 +165,7 @@ export interface AdminOrder {
   source_row: number;
   customer_name: string;
   product: string;
+  quantity: number | null;   // null: imported before quantities existed
   contact: string;
   instructions: string | null;
   location_link: string;
@@ -183,7 +195,7 @@ export interface StopGroupOverview {
 export interface HistoryRound { id: string; label: string; orders: number; completed: number; not_delivered: number; }
 export interface HistoryDelivery { id: string; time: string | null; customer: string; rider: string | null; status: AdminStatus; reason: string | null; }
 export interface HistoryDetail { round: HistoryRound; truncated: boolean; rows: HistoryDelivery[]; }
-export interface RoundSummary { id: string; name: string; label: string; created_at: string; orders: number; needs_pin: number; }
+export interface RoundSummary { id: string; name: string; label: string; created_at: string; place: GoodsPlace | null; orders: number; needs_pin: number; }
 export type LiveAttentionCode = "stale_route" | "run_failed" | "endpoint_outdated" | "postponed";
 export interface LiveRound {
   generated_at: string; round: { id: string; label: string };
@@ -225,8 +237,9 @@ export interface Depot {
 }
 export type Depots = Record<DepotKind, Depot | null>;
 export interface RiderProfile {
-  id: string; username: string; display_name: string; default_vehicle: Vehicle | null; account_active: boolean; version: number;
+  id: string; username: string; display_name: string; default_vehicle: Vehicle | null; place: GoodsPlace | null; account_active: boolean; version: number;
 }
+export interface AdminAccount { id: string; username: string; account_active: boolean; temporary_password: boolean; }
 export type ConfirmationState = "confirmed" | "not_confirmed" | "outdated";
 export interface Confirmation { state: ConfirmationState; confirmed_version: number | null; confirmed_at: string | null; }
 export interface SetupIssue { code: string; reason: string; }

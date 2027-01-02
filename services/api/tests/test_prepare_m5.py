@@ -83,7 +83,7 @@ def test_a_shared_location_imports_ready_and_only_a_missing_or_broken_one_needs_
 def test_a_skipped_row_is_completed_once_and_leaves_the_queue(admin, db):
     rid = partial_round(admin)
     url = f"/api/admin/rounds/{rid}/skipped-rows/3"
-    body = {"customer_name": "Test Customer Fixed", "product": "Lamp", "contact": "09876500002", "location_link": PIN}
+    body = {"customer_name": "Test Customer Fixed", "product": "Lamp", "contact": "09876500002", "location_link": PIN, "quantity": 2, "place": "A"}
     before = db.scalar(select(DeliveryRound.input_version))
     assert admin.send("POST", url, json={**body, "contact": "call me"}).status_code == 422
     assert len(admin.get(f"/api/admin/rounds/{rid}/skipped-rows").json()) == 2   # a refused fix loses nothing

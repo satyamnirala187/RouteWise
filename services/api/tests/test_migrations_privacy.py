@@ -26,7 +26,7 @@ def test_migrations_upgrade_downgrade_upgrade_and_match_models(db_url):
     with eng.connect() as conn:
         diff = compare_metadata(MigrationContext.configure(conn, opts={"compare_type": True}), Base.metadata)
         assert diff == [], diff
-        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0011"
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0012"
         checks = {r[0] for r in conn.execute(text("SELECT conname FROM pg_constraint WHERE contype = 'c'"))}
         assert {"ck_orders_status", "ck_users_role", "ck_orders_resolved_has_coords"} <= checks
     command.downgrade(cfg, "base")
@@ -122,6 +122,7 @@ def test_0011_changes_no_old_round_and_a_rollback_never_calls_a_closed_order_com
     command.upgrade(cfg, "head")
     with eng.begin() as conn:
         assert conn.execute(text("SELECT mode FROM delivery_rounds")).scalar_one() == "smart"   # only new rounds start in equal mode
+        assert conn.execute(text("SELECT place, quantity, must_change_password FROM delivery_rounds, orders, users")).one() == (None, None, False)   # 0012 makes nothing up
         conn.execute(text("UPDATE orders SET status = 'Not delivered', not_delivered_reason = 'Shop closed'"))
     command.downgrade(cfg, "0010")
     with eng.connect() as conn:

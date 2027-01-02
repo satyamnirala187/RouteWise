@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from sqlalchemy import (
     BigInteger,
@@ -47,6 +48,8 @@ PLAN_ORDER_ROLES = ("active", "postponed", "completed")
 RUN_SCOPES = ("round", "rider")  # admin "Optimize all routes" / one rider's own reroute (4B)
 ORIGIN_KINDS = ("current_position", "last_completed_stop", "configured_start")
 REVISION_TRIGGERS = ("rider_request", "endpoint_change")
+Place = Literal["A", "B"]  # where the goods of a round are kept; a round has one, and its riders deliver from that one only
+MAX_QUANTITY = 9999
 MAX_CAPACITY = 1000  # orders (D06); the import limit, so one rider can always hold a whole round
 
 
@@ -71,6 +74,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(16), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))  # the password is temporary
     created_at: Mapped[datetime] = _ts()
 
 
@@ -78,12 +82,14 @@ class Rider(Base):
     """Rider profile (vehicle used later to pick motor_scooter / motorcycle routing)."""
 
     __tablename__ = "riders"
-    __table_args__ = (CheckConstraint("vehicle IS NULL OR vehicle IN ('scooter','bike')", name="ck_riders_vehicle"),)
+    __table_args__ = (CheckConstraint("vehicle IS NULL OR vehicle IN ('scooter','bike')", name="ck_riders_vehicle"),
+                      CheckConstraint("place IN ('A','B')", name="ck_riders_place"))
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
     display_name: Mapped[str] = mapped_column(String(100), nullable=False)
     vehicle: Mapped[str | None] = mapped_column(String(16), nullable=True)  # default for new round configurations
+    place: Mapped[str | None] = mapped_column(String(1), nullable=True)  # the only place they deliver from; NULL: not set yet
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
 
 
@@ -156,6 +162,7 @@ class DeliveryRound(Base):
         CheckConstraint("input_version >= 1", name="ck_rounds_input_version"),
         CheckConstraint("route_version >= 1", name="ck_rounds_route_version"),
         CheckConstraint("mode IN ('equal','smart','manual')", name="ck_rounds_mode"),
+        CheckConstraint("place IN ('A','B')", name="ck_rounds_place"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -165,6 +172,9 @@ class DeliveryRound(Base):
     input_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
     route_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
     mode: Mapped[str] = mapped_column(String(16), nullable=False, server_default=text("'equal'"))
+    # The place of every order in the round: kept here and not on the orders, so a round can never mix places.
+    # NULL: imported before places existed; such a round takes any rider.
+    place: Mapped[str | None] = mapped_column(String(1), nullable=True)
     # M5: when the admin first issued the round's routes. NULL: riders see their setup, but no order and no
     # route. Never cleared, so every later plan of an issued round is live at once.
     issued_at: Mapped[datetime | None] = _ts(nullable=True)
@@ -262,6 +272,7 @@ class Order(Base):
     __tablename__ = "orders"
     __table_args__ = (
         CheckConstraint("status IN ('Pending','Postponed','Completed','Not delivered')", name="ck_orders_status"),
+        CheckConstraint(f"quantity BETWEEN 1 AND {MAX_QUANTITY}", name="ck_orders_quantity"),
         CheckConstraint("status = 'Not delivered' OR not_delivered_reason IS NULL", name="ck_orders_reason_only_when_not_delivered"),
         CheckConstraint("location_state IN ('resolved','needs_correction')", name="ck_orders_location_state"),
         CheckConstraint(
@@ -290,6 +301,7 @@ class Order(Base):
     source_row: Mapped[int] = mapped_column(Integer, nullable=False)
     customer_name: Mapped[str] = mapped_column(String(200), nullable=False)
     product: Mapped[str] = mapped_column(String(500), nullable=False)
+    quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)  # NULL: imported before quantities existed
     contact: Mapped[str] = mapped_column(String(40), nullable=False)
     instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
     location_link: Mapped[str] = mapped_column(String(2048), nullable=False)

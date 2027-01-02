@@ -6,7 +6,7 @@ import { whenIdle } from "./idle";
 import ConnectPage from "./pages/ConnectPage";
 import HistoryPage from "./pages/HistoryPage";
 import LivePage from "./pages/LivePage";
-import LoginPage from "./pages/LoginPage";
+import LoginPage, { NewPasswordPage } from "./pages/LoginPage";
 import PreparePage from "./pages/PreparePage";
 import RiderPage from "./pages/RiderPage";
 import SavedRoutePage from "./pages/SavedRoutePage";
@@ -72,6 +72,8 @@ export default function App() {
   if (session === undefined) {
     return <p className="rw p-6 text-rw-muted" role="status">Loading…</p>;
   }
+
+  if (session?.must_change_password) return <NewPasswordPage onDone={setSession} onSignOut={signOut} onUnauthorized={onSignedOut} />;
 
   const home = session?.role === "admin" ? "/admin/prepare" : session?.role === "rider" ? "/rider" : "/login";
 

@@ -164,6 +164,9 @@ def xlsx(rows: list[list], *, sheet_title: str = "Orders", number_formats: dict 
     """Build a synthetic workbook. number_formats maps (row, col) 1-based -> Excel format."""
     import openpyxl
 
+    if HEADER in rows:  # a row that stops before Quantity and Place gets 1 and A
+        top = rows.index(HEADER) + 1
+        rows = rows[:top] + [r + [None] * (5 - len(r)) + [1, "A"] if len(r) <= 5 and any(r) else r for r in rows[top:]]
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = sheet_title
@@ -178,7 +181,7 @@ def xlsx(rows: list[list], *, sheet_title: str = "Orders", number_formats: dict 
     return buf.getvalue()
 
 
-HEADER = ["Name", "Product", "Contact", "Location", "Delivery Instructions"]
+HEADER = ["Name", "Product", "Contact", "Location", "Delivery Instructions", "Quantity", "Place"]
 PIN = "https://www.google.com/maps/place/X/@28.6800,77.2000,17z/data=!3d28.6862643!4d77.2077300"
 
 

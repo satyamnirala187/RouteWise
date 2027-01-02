@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, ApiError, DEPOT_KINDS, VEHICLE_LABEL, type DepotKind, type Readiness, type RiderProfile, type RoundRider, type Vehicle } from "../api";
+import { api, ApiError, DEPOT_KINDS, VEHICLE_LABEL, type DepotKind, type GoodsPlace, type Readiness, type RiderProfile, type RoundRider, type Vehicle } from "../api";
 import { blackPill, inputClass, outlinePill, quietButton, StatusDot } from "../ui/primitives";
 import { useErrorHandler } from "../useRounds";
 import { besidesDestination, ConfirmationStatus, destinationLabel, Message, Section, type Note } from "./ui";
@@ -10,7 +10,7 @@ const field = `${inputClass} mt-1 font-normal`;
 
 /** The riders of one round: participation, vehicle, capacity and start. Destinations are shown by kind and
  * confirmation state only; riders choose and confirm their own on their phone. */
-export default function RoundSetup({ roundId, onPlan, onUnauthorized }: { roundId: string; onPlan: () => void; onUnauthorized: () => void }) {
+export default function RoundSetup({ roundId, place, onPlan, onUnauthorized }: { roundId: string; place: GoodsPlace | null; onPlan: () => void; onUnauthorized: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const handle = useErrorHandler(onUnauthorized, setError, "Could not load the round setup.");
   const [riders, setRiders] = useState<RoundRider[] | null>(null);
@@ -31,7 +31,7 @@ export default function RoundSetup({ roundId, onPlan, onUnauthorized }: { roundI
   const reload = () => load();
 
   const inRound = new Set(riders?.map((r) => r.rider_id) ?? []);
-  const addable = profiles.filter((p) => p.account_active && !inRound.has(p.id));
+  const addable = profiles.filter((p) => p.account_active && !inRound.has(p.id) && (!place || p.place === place));
   const participating = riders?.filter((r) => r.participating) ?? [];
   const others = riders?.filter((r) => !r.participating) ?? [];
   const blockers = readiness?.configuration_blockers.filter(besidesDestination).length ?? 0;
@@ -60,7 +60,7 @@ export default function RoundSetup({ roundId, onPlan, onUnauthorized }: { roundI
             {participating.length === 0 ? <p className="text-rw-muted">No riders in this round.</p> : rows(participating)}
           </Section>
           {others.length > 0 && <Section title="Not participating" testId="removed-riders">{rows(others)}</Section>}
-          <AddRider roundId={roundId} addable={addable} onAdded={reload} onUnauthorized={onUnauthorized} />
+          <AddRider roundId={roundId} place={place} addable={addable} onAdded={reload} onUnauthorized={onUnauthorized} />
         </>
       )}
     </div>
@@ -148,13 +148,13 @@ function RoundRiderRow({ roundId, rider, onSaved, onReload, onUnauthorized }: {
   );
 }
 
-function AddRider({ roundId, addable, onAdded, onUnauthorized }: {
-  roundId: string; addable: RiderProfile[]; onAdded: () => void; onUnauthorized: () => void;
+function AddRider({ roundId, place, addable, onAdded, onUnauthorized }: {
+  roundId: string; place: GoodsPlace | null; addable: RiderProfile[]; onAdded: () => void; onUnauthorized: () => void;
 }) {
   const [riderId, setRiderId] = useState("");
   const [vehicle, setVehicle] = useState<Vehicle | "">("");
   const [capacity, setCapacity] = useState("10");
-  const [start, setStart] = useState<DepotKind>("office");
+  const [start, setStart] = useState<DepotKind>(place === "B" ? "warehouse" : "office");
   const [note, setNote] = useState<Note>(null);
   const [busy, setBusy] = useState(false);
   const chosen = addable.find((p) => p.id === riderId);
@@ -182,7 +182,7 @@ function AddRider({ roundId, addable, onAdded, onUnauthorized }: {
 
   return (
     <Section title="Add a rider to this round" testId="add-rider">
-      {addable.length === 0 ? <p className="text-rw-muted">Every active rider is in this round.</p> : (
+      {addable.length === 0 ? <p className="text-rw-muted">{place ? `No other active rider delivers from Place ${place}.` : "Every active rider is in this round."}</p> : (
         <form onSubmit={add} className="grid gap-3 sm:grid-cols-2">
           <label className={label}>Rider
             <select className={field} value={riderId} onChange={(e) => setRiderId(e.target.value)} required>

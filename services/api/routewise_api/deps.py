@@ -109,6 +109,8 @@ def require_user(
 def require_admin(current: CurrentUser = Depends(require_user)) -> CurrentUser:
     if current.role != "admin":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Admin only")
+    if current.user.must_change_password:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "password_change_required", "message": "Choose your own password first"})
     return current
 
 

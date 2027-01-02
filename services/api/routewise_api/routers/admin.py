@@ -18,7 +18,7 @@ from ..deps import CurrentUser, get_db, get_now, get_settings, require_admin
 from ..history import round_label
 from ..importer import MAX_FILE_BYTES, parse_workbook
 from ..locations import LocationResult, manual_pin, resolve_link
-from ..models import NOT_DELIVERED, Assignment, DeliveryRound, ImportBatch, Order
+from ..models import MAX_QUANTITY, NOT_DELIVERED, Assignment, DeliveryRound, ImportBatch, Order, Place
 from ..orders import (
     apply_location,
     next_order_code,
@@ -142,10 +142,10 @@ def get_import(import_id: uuid.UUID, db: DBSession = Depends(get_db, scope="func
     return _preview_view(_get_preview(db, import_id, now))
 
 
-def _new_order(db: DBSession, round_id: uuid.UUID, source_row: int, name: str, product: str, contact: str,
+def _new_order(db: DBSession, round_id: uuid.UUID, source_row: int, name: str, product: str, quantity: int, contact: str,
                instructions: str | None, link: str, loc: LocationResult) -> Order:
     order = Order(order_code=next_order_code(db), round_id=round_id, source_row=source_row, customer_name=name,
-                  product=product, contact=contact, instructions=instructions, location_link=link, status="Pending")
+                  product=product, quantity=quantity, contact=contact, instructions=instructions, location_link=link, status="Pending")
     apply_location(order, loc)
     db.add(order)
     return order
@@ -171,12 +171,13 @@ def commit_import(
     if not (batch.summary.get("can_commit") or (body.partial and valid and not batch.summary["file_errors"])):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Fix the errors shown in the preview, then upload again")
     local = now.astimezone(DELIVERY_TZ)  # admins read times in Delhi, not UTC
-    rnd = DeliveryRound(name=f"Import {local:%d %b %Y %H:%M} IST — {batch.filename}"[:120], created_by=current.user.id)
+    rnd = DeliveryRound(name=f"Import {local:%d %b %Y %H:%M} IST — {batch.filename}"[:120], created_by=current.user.id,
+                        place=valid[0]["values"]["place"])  # every row has the same one, or the file was refused
     db.add(rnd)
     db.flush()
     for r in valid:
         v, loc = r["values"], r["location"] or {}
-        _new_order(db, rnd.id, r["row"], v["name"], v["product"], v["contact"], v.get("instructions"), v["location"] or "",
+        _new_order(db, rnd.id, r["row"], v["name"], v["product"], int(v["quantity"]), v["contact"], v.get("instructions"), v["location"] or "",
                    LocationResult(loc.get("state", "needs_correction"), loc.get("lat"), loc.get("lng"),
                                   loc.get("source"), loc.get("note") or "location not checked"))
     # The fix queue: row numbers and reasons only. The reasons are the importer's own words, never a cell's content.
@@ -211,6 +212,8 @@ def skipped_rows(round_id: uuid.UUID, db: DBSession = Depends(get_db, scope="fun
 class SkippedRowIn(BaseModel):
     customer_name: str = Field(max_length=1000)
     product: str = Field(max_length=2000)
+    quantity: int = Field(ge=1, le=MAX_QUANTITY)
+    place: Place | None = None  # required in a round that has a place
     contact: str = Field(max_length=200)
     location_link: str = Field(default="", max_length=2048)
     instructions: str | None = Field(default=None, max_length=4000)
@@ -226,6 +229,9 @@ def add_skipped_row(round_id: uuid.UUID, row: int, body: SkippedRowIn, db: DBSes
     left = [s for s in queue if s["row"] != row]
     if len(left) == len(queue):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "This row is no longer waiting to be fixed")
+    place = db.scalar(select(DeliveryRound.place).where(DeliveryRound.id == round_id))
+    if place and body.place != place:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"This round is Place {place} only; an order from another place needs its own round")
     try:
         name = validate_text("name", body.customer_name, required=True)
         product = validate_text("product", body.product, required=True)
@@ -235,7 +241,7 @@ def add_skipped_row(round_id: uuid.UUID, row: int, body: SkippedRowIn, db: DBSes
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     link = body.location_link.strip()
     loc = resolve_link(link, allow_network=settings.resolve_short_links, deadline=time.monotonic() + settings.link_budget_s)
-    order = _new_order(db, round_id, row, name, product, contact, instructions, link, loc)
+    order = _new_order(db, round_id, row, name, product, body.quantity, contact, instructions, link, loc)
     batch.summary = {**batch.summary, "skipped": left}
     db.flush()
     bump_round_input(db, round_id)
@@ -254,7 +260,7 @@ def list_rounds(db: DBSession = Depends(get_db, scope="function"), now: datetime
         .group_by(DeliveryRound.id).order_by(DeliveryRound.created_at.desc())
     ).all()
     return [{"id": str(r.id), "name": r.name, "label": round_label(r.created_at, now)[0], "created_at": r.created_at.isoformat(),
-             "orders": n, "needs_pin": pins} for r, n, pins in rows]
+             "place": r.place, "orders": n, "needs_pin": pins} for r, n, pins in rows]
 
 
 @router.get("/rounds/{round_id}/orders")
@@ -294,6 +300,7 @@ class OrderPatch(BaseModel):
     version: int
     customer_name: str | None = Field(default=None, max_length=1000)
     product: str | None = Field(default=None, max_length=2000)
+    quantity: int | None = Field(default=None, ge=1, le=MAX_QUANTITY)
     contact: str | None = Field(default=None, max_length=200)
     instructions: str | None = Field(default=None, max_length=4000)
     clear_instructions: bool = False
@@ -386,6 +393,8 @@ def edit_order(order_id: uuid.UUID, body: OrderPatch, current: CurrentUser = Dep
             order.customer_name = validate_text("name", body.customer_name, required=True)
         if body.product is not None:
             order.product = validate_text("product", body.product, required=True)
+        if body.quantity is not None:
+            order.quantity = body.quantity
         if body.contact is not None:
             order.contact = validate_text("contact", body.contact, required=True)
         if body.clear_instructions:

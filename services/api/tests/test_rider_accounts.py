@@ -17,7 +17,7 @@ from .test_concurrency import _wait_for_lock_waiters
 from .test_permissions import all_api_routes
 
 PW, NEW_PW = "first-Rider-secret-1", "second-Rider-secret-2"
-BODY = {"username": " Dev.R ", "display_name": " Dev ", "default_vehicle": "bike", "password": PW}
+BODY = {"username": " Dev.R ", "display_name": " Dev ", "default_vehicle": "bike", "place": "A", "password": PW}
 
 
 def events(db) -> list[tuple]:
@@ -61,7 +61,7 @@ def test_create_rider_who_can_then_sign_in(app, admin, db):
 
 
 @pytest.mark.parametrize("bad", [{"username": "ab"}, {"username": "has space"}, {"username": "x" * 65}, {"display_name": "  "},
-                                 {"default_vehicle": "car"}, {"password": "eleven-char"}, {"password": "x" * 257}])
+                                 {"default_vehicle": "car"}, {"place": "C"}, {"password": "eleven-char"}, {"password": "x" * 257}])
 def test_create_rider_refuses_invalid_fields(admin, db, bad):
     r = admin.send("POST", "/api/admin/riders", json={**BODY, **bad})
     assert r.status_code == 422 and bad.get("password", PW) not in r.text

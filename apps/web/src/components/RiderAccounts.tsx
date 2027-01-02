@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, ApiError, VEHICLE_LABEL, type RiderProfile, type Vehicle } from "../api";
+import { api, ApiError, GOODS_PLACES, VEHICLE_LABEL, type GoodsPlace, type RiderProfile, type Vehicle } from "../api";
 import { blackPill, Card, cardTitle, inputClass, outlinePill, quietButton, StatusDot } from "../ui/primitives";
 import { Message, type Note } from "./ui";
 
@@ -30,7 +30,7 @@ export default function RiderAccounts({ riders, onSaved, onReload, onUnauthorize
               <span aria-hidden="true" className="grid size-[34px] shrink-0 place-items-center rounded-full max-sm:hidden border border-rw-line bg-rw-deep text-sm font-extrabold">{r.display_name[0]}</span>
               <span className="min-w-0 flex-1">
                 <span className="block break-words text-[17px] font-extrabold leading-tight">{r.display_name}</span>
-                <span className="block break-words text-sm text-rw-muted">{r.username}<span className="max-sm:hidden"> · {r.default_vehicle ? VEHICLE_LABEL[r.default_vehicle] : "No vehicle"}</span></span>
+                <span className="block break-words text-sm text-rw-muted">{r.username}<span className="max-sm:hidden"> · {r.default_vehicle ? VEHICLE_LABEL[r.default_vehicle] : "No vehicle"}</span> · {r.place ? `Place ${r.place}` : "No place"}</span>
               </span>
               <StatusDot tone={r.account_active ? "green" : "amber"}>{r.account_active ? "Active" : "Deactivated"}</StatusDot>
               <button type="button" className={`${quietButton} underline`} aria-expanded={openId === r.id} aria-label={`Edit ${r.display_name}`}
@@ -45,7 +45,7 @@ export default function RiderAccounts({ riders, onSaved, onReload, onUnauthorize
 }
 
 /** One request with its result on screen. `conflict`: someone else changed the rider meanwhile. */
-function useSend(onUnauthorized: () => void) {
+export function useSend(onUnauthorized: () => void) {
   const [note, setNote] = useState<Note>(null);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -64,7 +64,7 @@ function useSend(onUnauthorized: () => void) {
   return { note, setNote, conflict, busy, send };
 }
 
-function PasswordField({ label }: { label: string }) {
+export function PasswordField({ label }: { label: string }) {
   const [shown, setShown] = useState(false);   // the admin has to pass it on to the rider, so it can be read back before it is sent
   return (
     <div>
@@ -81,6 +81,26 @@ function PasswordField({ label }: { label: string }) {
 
 function VehicleOptions() {
   return <>{(Object.keys(VEHICLE_LABEL) as Vehicle[]).map((v) => <option key={v} value={v}>{VEHICLE_LABEL[v]}</option>)}</>;
+}
+
+function PlaceOptions() {
+  return <>{GOODS_PLACES.map((p) => <option key={p} value={p}>Place {p}</option>)}</>;
+}
+
+/** Asked once more before an account is closed. */
+export function Deactivate({ name, text, busy, onYes, onAsk }: { name: string; text: string; busy: boolean; onYes: () => void; onAsk: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <button type="button" className={outlinePill} onClick={() => { setAsking(true); onAsk(); }}>Deactivate</button>;
+  return (
+    <div role="group" aria-label={`Deactivate ${name}?`} className="rounded-[13px] border-2 border-rw-ink p-4">
+      <p className="text-[17px] font-extrabold">Deactivate {name}?</p>
+      <p className="mt-1 text-rw-muted">{text}</p>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button type="button" autoFocus className={outlinePill} onClick={() => setAsking(false)}>Cancel</button>
+        <button type="button" disabled={busy} className={`${blackPill} disabled:opacity-40`} onClick={onYes}>Yes, deactivate</button>
+      </div>
+    </div>
+  );
 }
 
 function AddRider({ onAdded, onCancel, onUnauthorized }: { onAdded: (name: string) => void; onCancel: () => void; onUnauthorized: () => void }) {
@@ -100,6 +120,9 @@ function AddRider({ onAdded, onCancel, onUnauthorized }: { onAdded: (name: strin
           <input name="username" autoComplete="off" autoCapitalize="none" spellCheck={false} required pattern="[A-Za-z0-9._\-]{3,64}" title="3 to 64 letters, numbers, dots, dashes or underscores" className={field} />
         </label>
         <PasswordField label="Password" />
+        <label className="block text-base font-bold">Delivers only from
+          <select name="place" required defaultValue="" className={field}><option value="" disabled>Choose</option><PlaceOptions /></select>
+        </label>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button disabled={busy} className={submit}>Add rider</button>
@@ -115,14 +138,14 @@ function EditRider({ rider, onSaved, onReload, onUnauthorized }: {
 }) {
   const [name, setName] = useState(rider.display_name);
   const [vehicle, setVehicle] = useState<Vehicle | "">(rider.default_vehicle ?? "");
-  const [confirming, setConfirming] = useState(false);
+  const [place, setPlace] = useState<GoodsPlace | "">(rider.place ?? "");
   const { note, setNote, conflict, busy, send } = useSend(onUnauthorized);
-  useEffect(() => { setName(rider.display_name); setVehicle(rider.default_vehicle ?? ""); }, [rider.version]);
+  useEffect(() => { setName(rider.display_name); setVehicle(rider.default_vehicle ?? ""); setPlace(rider.place ?? ""); }, [rider.version]);
   const url = `/api/admin/riders/${rider.id}`;
 
   function saveProfile(e: FormEvent) {
     e.preventDefault();
-    send<RiderProfile>(url, "PATCH", { version: rider.version, display_name: name.trim(), ...(vehicle ? { default_vehicle: vehicle } : {}) },
+    send<RiderProfile>(url, "PATCH", { version: rider.version, display_name: name.trim(), ...(vehicle && { default_vehicle: vehicle }), ...(place && { place }) },
       (r) => { onSaved(r); return { kind: "ok", text: "Saved." }; });
   }
   function savePassword(e: FormEvent<HTMLFormElement>) {
@@ -132,7 +155,6 @@ function EditRider({ rider, onSaved, onReload, onUnauthorized }: {
   }
   const deactivate = () => send<RiderProfile & { rounds_invalidated: number }>(`${url}/deactivate`, "POST", undefined, ({ rounds_invalidated: n, ...r }) => {
     onSaved(r);
-    setConfirming(false);
     return n > 0 ? { kind: "warn", text: `Deactivated. ${n} ${n === 1 ? "round needs" : "rounds need"} a new plan.` } : { kind: "ok", text: "Deactivated." };
   });
 
@@ -140,11 +162,16 @@ function EditRider({ rider, onSaved, onReload, onUnauthorized }: {
 
   return (
     <div className="space-y-4 pb-3 pt-3">
-      <form onSubmit={saveProfile} className="grid gap-x-4 gap-y-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+      <form onSubmit={saveProfile} className="grid gap-x-4 gap-y-3 sm:grid-cols-2 sm:items-end">
         <label className="block text-base font-bold">Name<input className={field} value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} /></label>
         <label className="block text-base font-bold">Default vehicle
           <select className={field} value={vehicle} onChange={(e) => setVehicle(e.target.value as Vehicle)}>
             {!rider.default_vehicle && <option value="">Not set</option>}<VehicleOptions />
+          </select>
+        </label>
+        <label className="block text-base font-bold">Delivers only from
+          <select className={field} value={place} onChange={(e) => setPlace(e.target.value as GoodsPlace)}>
+            {!rider.place && <option value="">Not set</option>}<PlaceOptions />
           </select>
         </label>
         <button disabled={busy} className={submit}>Save</button>
@@ -155,18 +182,7 @@ function EditRider({ rider, onSaved, onReload, onUnauthorized }: {
             <PasswordField label="New password" />
             <button disabled={busy} className={`${submit} sm:mt-7 sm:h-12`}>Set password</button>
           </form>
-          {confirming ? (
-            <div role="group" aria-label={`Deactivate ${rider.display_name}?`} className="rounded-[13px] border-2 border-rw-ink p-4">
-              <p className="text-[17px] font-extrabold">Deactivate {rider.display_name}?</p>
-              <p className="mt-1 text-rw-muted">They are signed out now, and their rounds need a new plan.</p>
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                <button type="button" autoFocus className={outlinePill} onClick={() => setConfirming(false)}>Cancel</button>
-                <button type="button" disabled={busy} className={`${blackPill} disabled:opacity-40`} onClick={deactivate}>Yes, deactivate</button>
-              </div>
-            </div>
-          ) : (
-            <button type="button" className={outlinePill} onClick={() => { setConfirming(true); setNote(null); }}>Deactivate</button>
-          )}
+          <Deactivate name={rider.display_name} text="They are signed out now, and their rounds need a new plan." busy={busy} onYes={deactivate} onAsk={() => setNote(null)} />
         </>
       )}
       <Message note={note} onReload={conflict ? () => { setNote(null); onReload(); } : undefined} />

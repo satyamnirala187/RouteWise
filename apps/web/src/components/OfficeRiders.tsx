@@ -1,29 +1,32 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, ApiError, DEPOT_KINDS, type Depot, type DepotKind, type Depots, type RiderProfile } from "../api";
+import { api, ApiError, DEPOT_KINDS, type AdminAccount, type Depot, type DepotKind, type Depots, type RiderProfile } from "../api";
 import { blackPill, Card, cardTitle, inputClass, StatusDot } from "../ui/primitives";
 import { useErrorHandler } from "../useRounds";
+import AdminAccounts from "./AdminAccounts";
 import RiderAccounts from "./RiderAccounts";
 import { mapsUrl, Message, parseCoords, type Note } from "./ui";
 
 const DEPOT_NAME: Record<DepotKind, string> = { office: "Office", warehouse: "Warehouse" };
 
-/** Rider accounts and the Office/Warehouse locations. */
+/** Rider accounts, admin accounts and the Office/Warehouse locations. */
 export default function OfficeRiders({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [depots, setDepots] = useState<Depots | null>(null);
   const [riders, setRiders] = useState<RiderProfile[] | null>(null);
+  const [admins, setAdmins] = useState<AdminAccount[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const handle = useErrorHandler(onUnauthorized, setError, "Could not load Office & riders.");
 
   const load = useCallback((signal?: AbortSignal) => {
     api<Depots>("/api/admin/depots", { signal }).then(setDepots).catch(handle);
     api<RiderProfile[]>("/api/admin/riders", { signal }).then(setRiders).catch(handle);
+    api<AdminAccount[]>("/api/admin/admins", { signal }).then(setAdmins).catch(handle);
   }, [handle]);
   useEffect(() => { const ac = new AbortController(); load(ac.signal); return () => ac.abort(); }, [load]);
 
   return (
     <div className="space-y-4">
       {error && <p role="alert"><StatusDot tone="red">{error}</StatusDot></p>}
-      {depots === null || riders === null ? (!error && <p role="status" className="text-rw-muted">Loading…</p>) : (
+      {depots === null || riders === null || admins === null ? (!error && <p role="status" className="text-rw-muted">Loading…</p>) : (
         <>
           <RiderAccounts riders={riders} onUnauthorized={onUnauthorized} onReload={() => load()}
             onSaved={(u) => setRiders((list) => list && list.map((x) => (x.id === u.id ? u : x)))} />
@@ -33,6 +36,7 @@ export default function OfficeRiders({ onUnauthorized }: { onUnauthorized: () =>
                 onSaved={(d) => setDepots((cur) => cur && { ...cur, [k]: d })} onReload={() => load()} />
             ))}
           </div>
+          <AdminAccounts admins={admins} onUnauthorized={onUnauthorized} onReload={() => load()} />
         </>
       )}
     </div>

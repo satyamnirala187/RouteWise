@@ -11,10 +11,10 @@ PLACES = [(round(28.676 + 0.028 * i / 9, 6), round(77.196 + 0.030 * j / 9, 6)) f
 
 def workbook(n: int) -> bytes:
     book = openpyxl.Workbook()
-    book.active.append(["Name", "Product", "Contact", "Location", "Delivery Instructions"])
+    book.active.append(["Name", "Product", "Contact", "Location", "Delivery Instructions", "Quantity", "Place"])
     for k in range(n):
         lat, lng = PLACES[k * len(PLACES) // n]
-        book.active.append([f"Test Customer {k + 1}", f"Test parcel {k + 1}", f"{k + 1:010}", f"https://www.google.com/maps?q={lat},{lng}", None])
+        book.active.append([f"Test Customer {k + 1}", f"Test parcel {k + 1}", f"{k + 1:010}", f"https://www.google.com/maps?q={lat},{lng}", None, 1, "A"])
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()

@@ -84,12 +84,12 @@ def workbook(points: dict) -> bytes:
 
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.append(["Name", "Product", "Contact", "Location", "Delivery Instructions"])
+    ws.append(["Name", "Product", "Contact", "Location", "Delivery Instructions", "Quantity", "Place"])
     for i, place in enumerate(POINTS, start=1):
         p = points[place]
         ws.append([f"Phone Customer {i}", f"Synthetic parcel {i}", f"000000000{i}",  # text, not dialable
                    f"https://www.google.com/maps?q={p['lat']},{p['lng']}",
-                   "Synthetic test order; leave at the gate" if i % 3 == 1 else None])
+                   "Synthetic test order; leave at the gate" if i % 3 == 1 else None, 1, "A"])
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -149,7 +149,7 @@ def main() -> int:
             db.flush()
             if name in RIDERS:
                 display, vehicle, *_ = RIDERS[name]
-                db.add(Rider(user_id=u.id, display_name=display, vehicle=vehicle))
+                db.add(Rider(user_id=u.id, display_name=display, vehicle=vehicle, place="A"))
         db.commit()
         rider_ids = {n: str(db.scalar(select(Rider.id).join(User, User.id == Rider.user_id).where(User.username == n))) for n in RIDERS}
     eng.dispose()
