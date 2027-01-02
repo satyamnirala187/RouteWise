@@ -4,6 +4,7 @@ import { api, ApiError, SESSION_CHECK_TIMEOUT_MS, type DeliveryItem, type Delive
 import DeliveryView, { type StatusActions } from "../components/DeliveryView";
 import DestinationCard from "../components/DestinationCard";
 import RerouteSection from "../components/RerouteSection";
+import { Availability, Offers, Pickup } from "../components/RiderDuty";
 import { NotSaved, queuedText, RoundSelect, Toast, waitingToast, type ToastText } from "../components/Queue";
 import Shell from "../components/Shell";
 import type { Note } from "../components/ui";
@@ -11,6 +12,7 @@ import { whenIdle } from "../idle";
 import { nextDelivery } from "../next";
 import { enqueue, sync, update, useQueue, withQueue, type Change } from "../offline/queue";
 import { saveRoute, type SavedRoute } from "../offline/snapshot";
+import { useProof, type Photo } from "../photo";
 import { StatusDot } from "../ui/primitives";
 import { useOnline } from "../useOnline";
 import { useReroute } from "../useReroute";
@@ -18,13 +20,15 @@ import { REFRESH_MS } from "./LivePage";
 
 /** Something is left to deliver, to confirm, or to wait for (a round that is not planned and issued yet). */
 const unfinished = (r: DeliveryRoundSummary) => r.orders.pending + r.orders.postponed > 0
-  || (r.participating && r.orders.completed === 0 && (r.confirmation !== "confirmed" || !r.has_plan));
+  || (r.participating && !r.offer && r.orders.completed === 0 && (r.confirmation !== "confirmed" || !r.has_plan));
 
 /** "09:30", or "Tue 22:10" when it was not today. */
 export const clock = (at = new Date()) =>
   at.toLocaleString("en-GB", { hour: "2-digit", minute: "2-digit", ...(at.toDateString() === new Date().toDateString() ? {} : { weekday: "short" }) });
+// shortcut: a photo that needs more than 30 s stays queued until the connection is better, send it in parts if that happens on the road.
+const PHOTO_TIMEOUT_MS = 30_000;
 const send = (c: Change) => api<StatusResult>(`/api/rider/orders/${c.order_id}/status`,
-  { method: "POST", json: { status: c.status, expected_version: c.version, op_id: c.op_id }, signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS) });
+  { method: "POST", json: { status: c.status, expected_version: c.version, op_id: c.op_id, photo: c.photo }, signal: AbortSignal.timeout(c.photo ? PHOTO_TIMEOUT_MS : SESSION_CHECK_TIMEOUT_MS) });
 export const RETRY_MS = 15_000;   // while something waits and the page is open
 const SAID: Record<Status, string> = { Postponed: "Postponed · will return", Completed: "Completed", Pending: "Returned to Pending" };
 
@@ -34,14 +38,15 @@ const SAID: Record<Status, string> = { Postponed: "Postponed · will return", Co
 // setup actions wait, and nothing is ever recalculated automatically. There is no Refresh button: the page reads the server by itself.
 export default function RiderPage({ session, onSignOut, onUnauthorized }: { session: SessionInfo; onSignOut: () => void; onUnauthorized: () => void }) {
   const [params, setParams] = useSearchParams();
-  const [rounds, setRounds] = useState<DeliveryRoundSummary[] | null>(null);
+  const [all, setRounds] = useState<DeliveryRoundSummary[] | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
   const current = useRef<string | null>(null);
   const viewAc = useRef<AbortController | null>(null);
   // Status changes (3B): one tap at a time. Each is written to the phone first, then sent (2B); without an answer it stays queued.
   const [saving, setSaving] = useState<StatusActions["saving"]>(null);
-  const [confirming, setConfirming] = useState<string | null>(null);
+  const { proof, take, cancel } = useProof();
+  const [taking, setTaking] = useState(session.online === true);   // the rider's own switch, not the connection
   const { unsent, refused, count, show } = useQueue(session.username);
   const [syncing, setSyncing] = useState(false);
   const [down, setDown] = useState(false);   // the last change we sent got no answer, whatever the browser says about the network
@@ -84,6 +89,8 @@ export default function RiderPage({ session, onSignOut, onUnauthorized }: { sess
     return () => clearTimeout(t);
   }, [toast]);
 
+  // A round that is only offered is no round of theirs yet. One in which they already hold orders (they left it and are asked back) stays open.
+  const rounds = all && all.filter((r) => !r.offer || r.orders.pending + r.orders.postponed + r.orders.completed > 0);
   const requested = params.get("round");
   // The round asked for in the address (if it has something to show), else the one already open, else the oldest unfinished one.
   const roundId = !rounds ? null : (rounds.find((r) => r.round_id === requested && (unfinished(r) || r.orders.completed > 0))
@@ -121,17 +128,16 @@ export default function RiderPage({ session, onSignOut, onUnauthorized }: { sess
 
   useEffect(() => {
     if (!roundId) return;
-    setView(null); setError(null); setNote(null); setToast(null); setConfirming(null);
+    setView(null); setError(null); setNote(null); setToast(null); cancel();
     loadView(roundId);
     return () => { viewAc.current?.abort(); viewAc.current = null; };
-  }, [roundId, loadView]);
+  }, [roundId, loadView, cancel]);
 
   // Every view here comes from the server: whenever it changes, the phone's saved route follows.
   useEffect(() => { if (view) void saveRoute(() => api<Omit<SavedRoute, "saved_at">>("/api/rider/snapshot")); }, [view]);
 
   const refresh = useCallback(() => {
-    if (!roundId) return;
-    loadView(roundId);
+    if (roundId) loadView(roundId);
     loadRounds().catch(fail("Could not load your rounds."));
   }, [roundId, loadView, loadRounds, fail]);
 
@@ -185,13 +191,13 @@ export default function RiderPage({ session, onSignOut, onUnauthorized }: { sess
   }, [loadRounds, fetchView, onUnauthorized, show]);
 
   /** One tap. Duplicate taps are ignored while it is being handled. */
-  const change = useCallback(async (item: DeliveryItem, target: Status) => {
+  const change = useCallback(async (item: DeliveryItem, target: Status, photo?: Photo) => {
     if (savingRef.current || rerouteBusy.current || !roundId) return;
     const id = roundId;
     savingRef.current = true;
     setSaving({ id: item.id, target }); setNote(null); setToast(null);
     try {
-      let queue = await enqueue(session.username, item, target);
+      let queue = await enqueue(session.username, item, target, photo);
       if (offline) show(queue); else queue = await flush();
       if (current.current !== id) return;  // the rider moved to another round
       const mine = queue.find((c) => c.username === session.username && c.order_id === item.id);
@@ -202,9 +208,9 @@ export default function RiderPage({ session, onSignOut, onUnauthorized }: { sess
       setNote({ kind: "error", text: "Not saved on this phone. Try again." });   // its storage is full or blocked: never pretend it is queued
     } finally {
       savingRef.current = false;
-      setSaving(null); setConfirming(null);
+      setSaving(null); cancel();
     }
-  }, [roundId, session.username, offline, flush, show]);
+  }, [roundId, session.username, offline, flush, show, cancel]);
 
   // Whatever waits is sent when the page opens, when the connection or the page comes back, and every 15 seconds while it is open.
   const waiting = count > 0;
@@ -230,9 +236,9 @@ export default function RiderPage({ session, onSignOut, onUnauthorized }: { sess
   dismissResult.current = rr.retire;   // a confirmed status change retires an old message, never one still unresolved
 
   const actions: StatusActions = {
-    saving, blocked: rr.busy, confirming, waiting: new Set(unsent.map((c) => c.order_id)),
-    change: (item, target) => { void change(item, target); },
-    confirm: setConfirming,
+    saving, blocked: rr.busy, proof, waiting: new Set(unsent.map((c) => c.order_id)),
+    change: (item, target, photo) => { void change(item, target, photo); },
+    take, cancel,
   };
 
   const select = (id: string) => setParams((p) => { const next = new URLSearchParams(p); next.set("round", id); return next; });
@@ -251,15 +257,18 @@ export default function RiderPage({ session, onSignOut, onUnauthorized }: { sess
     <Shell session={session} onSignOut={onSignOut} queued={count} onSync={() => void flush()}
       status={offline ? <StatusDot tone="amber" className="text-left">Offline{shown && ` · route from ${loadedAt}`}{queuedText(count)}</StatusDot>
         : count > 0 ? <StatusDot tone="blue">{syncing ? "Syncing" : "Online"}{queuedText(count)}</StatusDot>
+        : !taking ? <StatusDot tone="amber">Not taking rounds</StatusDot>
         : !complete && <StatusDot tone="green">Online</StatusDot>}>
+      <Offers rounds={all?.filter((r) => r.offer) ?? []} onAnswered={(accepted) => { if (accepted && complete) select(accepted); refresh(); }} onUnauthorized={onUnauthorized} />
       {children}
+      <Availability session={session} online={taking} onChange={setTaking} onUnauthorized={onUnauthorized} />
     </Shell>
   );
   const problem = error && <p role="alert" className="mt-4"><StatusDot tone="red">{error}</StatusDot></p>;
 
   if (rounds === null) return frame(problem || <p role="status" className="mt-8 text-rw-muted">Loading…</p>);
   if (rounds.length === 0) {
-    return frame(<h1 className="mt-8 text-[34px] font-extrabold leading-[1.05] tracking-[-0.035em]" data-testid="no-rounds">You are not part of any round yet</h1>);
+    return frame(all!.length === 0 && <h1 className="mt-8 text-[34px] font-extrabold leading-[1.05] tracking-[-0.035em]" data-testid="no-rounds">You are not part of any round yet</h1>);
   }
 
   const setup = selected?.participating && (
@@ -276,8 +285,9 @@ export default function RiderPage({ session, onSignOut, onUnauthorized }: { sess
         rounds={rounds.filter((r) => unfinished(r) || r.round_id === roundId).reverse().map((r) => ({ id: r.round_id, created_at: r.created_at, left: r.orders.pending + r.orders.postponed }))} />}
       {problem}
       {note && <p role={note.kind === "error" ? "alert" : "status"} className="py-2"><StatusDot tone={note.kind === "error" ? "red" : "amber"}>{note.text}</StatusDot></p>}
-      {shown && <NotSaved refused={refused} view={shown} onRetry={(item, target) => void change(item, target)}
+      {shown && <NotSaved refused={refused} view={shown} onRetry={(item, target, photo) => void change(item, target, photo)}
         onDismiss={(c) => { update((q) => q.filter((o) => o.op_id !== c.op_id)).then(show, () => undefined); }} />}
+      {shown && <Pickup view={shown} disabled={offline} onDone={refresh} onUnauthorized={onUnauthorized} />}
       {rr.busy && <a href="#reroute" className={link}><StatusDot tone="blue">Recalculating your route…</StatusDot></a>}
       {shown?.setup && shown.setup.confirmation !== "confirmed" && nextDelivery(shown).kind !== "none" && <a href="#my-destination" className={link}><StatusDot tone="amber">Confirm your destination</StatusDot></a>}
       {shown?.plan?.rider_route?.awaiting_recalculation && shown.setup?.confirmation === "confirmed" && (

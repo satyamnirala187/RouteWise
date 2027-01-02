@@ -8,7 +8,7 @@ import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { createServer } from "node:net";
 import path from "node:path";
 import { emitWorker } from "../vite-plugin-shell.ts";
-import { state } from "./phase2-helpers";
+import { camera, state } from "./phase2-helpers";
 
 const API_DIR = path.resolve(process.cwd(), "../../services/api");   // Playwright runs from apps/web
 /** The build the Playwright config made for the specs (never apps/web/dist, which the phone server serves). */
@@ -107,6 +107,7 @@ export async function run(browser: Browser, body: (server: ShellServer, ctx: Bro
   const server = await ShellServer.create();
   await server.start(dist);
   const ctx = await browser.newContext({ serviceWorkers: "allow" });
+  camera(ctx);
   try { await body(server, ctx); } finally { await ctx.close(); await server.stop(); }
 }
 

@@ -6,7 +6,7 @@ import DeliveryView, { type StatusActions } from "./components/DeliveryView";
 afterEach(cleanup);   // vitest has no globals here, so the library does not clean up by itself
 
 const item = (code: string, status: Status = "Pending", over: Partial<DeliveryItem> = {}): DeliveryItem => ({
-  id: `id-${code}`, order_code: code, customer_name: `Customer ${code}`, product: "Synthetic parcel", contact: "0000000001",
+  id: `id-${code}`, order_code: code, customer_name: `Customer ${code}`, product: "Synthetic parcel", quantity: null, contact: "0000000001",
   instructions: null, status, version: 1, location: { lat: 28.69, lng: 77.21 }, location_issue: null, ...over,
 });
 const stop = (seq: number, orders: DeliveryItem[], shared = orders.length > 1): View["sequence"][number] => ({
@@ -20,7 +20,7 @@ const plan = (over: Partial<NonNullable<View["plan"]>> = {}): NonNullable<View["
 });
 const view = (parts: Partial<View>): View => ({
   round_id: "r", round_name: "Round", created_at: "2026-10-20T08:00:00Z", participating: true,
-  setup: { start: { kind: "office", label: "Office" }, destination: { kind: "home", label: null }, vehicle: "scooter", confirmation: "confirmed" },
+  setup: { start: { kind: "office", label: "Office" }, destination: { kind: "home", label: null }, vehicle: "scooter", confirmation: "confirmed", pickup: { kind: "office", label: "Office", at: null } },
   plan: plan(), sequence: [], unsequenced: [], postponed: [], completed: [], reroute: null, ...parts,
 });
 
@@ -86,9 +86,15 @@ describe("the next stop", () => {
   });
 });
 
+it("shows the quantity with the product, on the first screen and in the full route", () => {
+  render(<DeliveryView view={view({ sequence: [stop(1, [item("A", "Pending", { quantity: 3 })]), stop(2, [item("B")])] })} />);
+  expect(within(screen.getByTestId("next-customer")).getByText("Synthetic parcel × 3")).toBeTruthy();
+  expect(screen.getAllByTestId("product").map((p) => p.textContent)).toEqual(["Synthetic parcel × 3", "Synthetic parcel"]);   // an old import has none
+});
+
 describe("status actions while the route is recalculated", () => {
   it("are all disabled", () => {
-    const actions: StatusActions = { saving: null, blocked: true, confirming: null, waiting: new Set(), change: vi.fn(), confirm: vi.fn() };
+    const actions: StatusActions = { saving: null, blocked: true, proof: null, waiting: new Set(), change: vi.fn(), take: vi.fn(), cancel: vi.fn() };
     render(<DeliveryView view={view({ sequence: [stop(1, [item("A"), item("B")]), stop(2, [item("C")])] })} actions={actions} />);
     const buttons = [...screen.getAllByRole("button")];
     expect(buttons.length).toBeGreaterThan(4);

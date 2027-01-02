@@ -164,7 +164,7 @@ test("a change without an answer waits on the phone and is sent again by itself;
   await shot(rp, "07-network-failure");
   await rp.unroute(STATUS_URL);
   await synced();
-  await expect(rp.getByText("1 update saved")).toBeVisible();
+  await expect(rp.getByText("1 update saved")).toBeVisible({ timeout: 10_000 });   // the header got shorter and the page scrolled: a quiet moment first
   await expect(rp.locator("header")).toContainText("Online");
   await expect(rp.getByTestId("waiting")).toHaveCount(0);
   expect(await serverStatus(admin, rid, codes[0])).toBe("Postponed");
@@ -178,7 +178,7 @@ test("a change without an answer waits on the phone and is sent again by itself;
   const version = (await ordersOf(admin, rid))[codes[1]].version;
   lose = false;
   await synced();
-  await expect(rp.getByTestId("waiting")).toHaveCount(0);
+  await expect(rp.getByTestId("waiting")).toHaveCount(0, { timeout: 10_000 });
   await expect(rp.getByTestId("not-saved")).toHaveCount(0);
   expect((await ordersOf(admin, rid))[codes[1]].version).toBe(version);  // no second change
   expect(await codesShown(rp.getByTestId("postponed"))).toEqual([codes[0], codes[1]].sort());

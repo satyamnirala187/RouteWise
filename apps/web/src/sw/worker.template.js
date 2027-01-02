@@ -2,7 +2,8 @@
 // PRECACHE from the files the build actually wrote (src/sw/generate.ts) and emits the result as /sw.js.
 //
 // It caches ONLY the public shell: index.html, content-hashed JS/CSS, the manifest and the icons. It never touches /api/
-// (sessions, customer data, mutations) or anything cross-origin, and it keeps no data of its own.
+// (sessions, customer data, mutations) or anything cross-origin, and it keeps no data of its own. It also shows the notification
+// for a new round. The push carries no data, so the text is always the same.
 const BUILD_ID = "__BUILD_ID__";
 const PRECACHE = __PRECACHE__;
 const PREFIX = "rw-shell-";
@@ -58,6 +59,16 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return; // other sites and every API call
   if (request.mode === "navigate" && isAppRoute(url.pathname)) event.respondWith(fromShell(SHELL, request));
   else if (!url.search && SHELL_PATHS.has(url.pathname)) event.respondWith(fromShell(url.pathname, request));
+});
+
+self.addEventListener("push", (event) => {
+  event.waitUntil(self.registration.showNotification("New round", { body: "Open RouteWise to accept or reject it.", icon: "/icons/icon-192.png", tag: "offer", renotify: true }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  // An open page reads the server again when it comes to the front, so it shows the round by itself.
+  event.waitUntil(self.clients.matchAll({ type: "window" }).then(([page]) => (page ? page.focus() : self.clients.openWindow("/rider"))));
 });
 
 self.addEventListener("message", (event) => {

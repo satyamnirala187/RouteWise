@@ -11,12 +11,13 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, StrictInt, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session as DBSession
 
+from .. import push
 from ..accounts import LastAdminError, create_user, deactivate_user, reactivate_user, set_password
 from ..config import Settings
 from ..deps import CurrentUser, get_db, get_now, get_settings, require_admin
@@ -291,6 +292,8 @@ def _refuse_if_not_allowed(rnd: DeliveryRound, rider: Rider, user: User) -> None
     if rnd.place and rider.place != rnd.place:
         theirs = f"delivers from Place {rider.place} only" if rider.place else "has no place yet"
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{rider.display_name} {theirs}; this round is Place {rnd.place}")
+    if not rider.online:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{rider.display_name} is Offline; they must go Online first")
 
 
 def _round_rider_rows(db: DBSession, round_id: uuid.UUID, rider_id: uuid.UUID | None = None):
@@ -317,11 +320,13 @@ def list_round_riders(round_id: uuid.UUID, db: DBSession = Depends(get_db, scope
 
 
 @router.put("/rounds/{round_id}/riders/{rider_id}")
-def set_round_rider(round_id: uuid.UUID, rider_id: uuid.UUID, body: RoundRiderIn,
+def set_round_rider(round_id: uuid.UUID, rider_id: uuid.UUID, body: RoundRiderIn, request: Request, background: BackgroundTasks,
                     db: DBSession = Depends(get_db, scope="function"), settings: Settings = Depends(get_settings),
                     now: datetime = Depends(get_now)) -> dict:
     """Add a rider to a round (version omitted) or change their setup. Any accepted change to
-    participation, vehicle, capacity or start invalidates that rider's confirmation."""
+    participation, vehicle, capacity or start invalidates that rider's confirmation.
+
+    Joining, also again, is an offer: the rider's phone is told, and the rider accepts or rejects."""
     depots = lock_depots_shared(db)
     rnd = _round_or_404(db, round_id)
     rider = db.get(Rider, rider_id, with_for_update={"read": True})  # their place cannot change until this is saved
@@ -329,6 +334,7 @@ def set_round_rider(round_id: uuid.UUID, rider_id: uuid.UUID, body: RoundRiderIn
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Rider not found")
     user = db.get(User, rider.user_id)
     rr = lock_round_rider(db, round_id, rider_id)
+    joins = body.participating is not False if rr is None else bool(body.participating) and not rr.participating
     if rr is None:
         if body.version is not None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "This rider is not part of the round yet")
@@ -340,7 +346,7 @@ def set_round_rider(round_id: uuid.UUID, rider_id: uuid.UUID, body: RoundRiderIn
         if participating:
             _refuse_if_not_allowed(rnd, rider, user)
         rr = RoundRider(round_id=round_id, rider_id=rider_id, participating=participating, vehicle=vehicle,
-                        capacity=body.capacity, start_kind=body.start, config_version=1, created_at=now, updated_at=now)
+                        capacity=body.capacity, start_kind=body.start, offer="open", config_version=1, created_at=now, updated_at=now)
         db.add(rr)
         db.flush()
         bump_round_input(db, round_id)
@@ -350,8 +356,9 @@ def set_round_rider(round_id: uuid.UUID, rider_id: uuid.UUID, body: RoundRiderIn
         if rr.config_version != body.version:
             raise HTTPException(status.HTTP_409_CONFLICT,
                                 "This rider's setup changed since you opened it; reload and try again")
-        if body.participating and not rr.participating:
+        if joins:
             _refuse_if_not_allowed(rnd, rider, user)
+            rr.offer, rr.picked_up_at = "open", None
         changes = {"participating": body.participating, "vehicle": body.vehicle, "capacity": body.capacity,
                    "start_kind": body.start}
         changed = False
@@ -362,5 +369,7 @@ def set_round_rider(round_id: uuid.UUID, rider_id: uuid.UUID, body: RoundRiderIn
         if changed:
             bump_config(db, rr, now)
     db.flush()
+    if joins:
+        background.add_task(push.notify, request.app.state.session_factory, settings, rider_id, now)
     (row,) = _round_rider_rows(db, round_id, rider_id)
     return admin_round_rider_view(*row, depots, settings.service_area)

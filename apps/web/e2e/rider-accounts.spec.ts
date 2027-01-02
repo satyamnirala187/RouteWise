@@ -52,6 +52,8 @@ test("admin creates a rider, sets a new password, deactivates and reactivates th
   await logIn(NEW_PW);
   await expect(phone.getByRole("button", { name: "Log out" })).toBeVisible();
 
+  await phone.getByRole("switch", { name: "Online for new rounds" }).click();   // a new rider starts Offline, and only an Online one can be added
+  await expect(phone.getByRole("switch")).toHaveText("Online");
   const { id } = (await admin.json<{ id: string; username: string }[]>("/api/admin/riders")).find((r) => r.username === username)!;
   await admin.ok("PUT", `/api/admin/rounds/${rid}/riders/${id}`, { vehicle: "bike", capacity: 5, start: "office" });
   await row.getByRole("button", { name: "Deactivate" }).click();

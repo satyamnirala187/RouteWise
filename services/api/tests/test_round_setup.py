@@ -55,6 +55,10 @@ def confirm(rider, rid, version=None):
     return rider.send("POST", f"/api/rider/rounds/{rid}/confirm", json={"config_version": version})
 
 
+def accept(rider, rid, yes=True):
+    return rider.send("POST", f"/api/rider/rounds/{rid}/offer", json={"accept": yes})
+
+
 def readiness(admin, rid):
     return admin.get(f"/api/admin/rounds/{rid}/readiness").json()
 
@@ -162,7 +166,7 @@ def test_admin_lists_and_edits_rider_profiles(world):
     w = world
     riders = w.admin.get("/api/admin/riders").json()
     assert [r["display_name"] for r in riders] == ["Rider A", "Rider B", "Rider C"]
-    assert set(riders[0]) == {"id", "username", "display_name", "default_vehicle", "place", "account_active", "version"}
+    assert set(riders[0]) == {"id", "username", "display_name", "default_vehicle", "place", "online", "account_active", "version"}
     r = w.admin.send("PATCH", f"/api/admin/riders/{w.c}", json={"version": 1, "display_name": " Rider C2 ",
                                                                   "default_vehicle": "bike"})
     assert r.status_code == 200 and (r.json()["display_name"], r.json()["default_vehicle"], r.json()["version"]) == \
@@ -421,6 +425,8 @@ def test_removing_and_re_adding_a_rider_requires_a_new_confirmation(ready_world)
     assert readiness(w.admin, w.rid)["riders"] == {"participating": 1, "confirmed": 1}
     put_rider(w.admin, w.rid, w.b, version=version + 1, participating=True)
     assert state(w.rb, w.rid) == "outdated"
+    assert codes(readiness(w.admin, w.rid)) == ["offer_open"]   # coming back is a new offer
+    assert accept(w.rb, w.rid).status_code == 200
     assert codes(readiness(w.admin, w.rid)) == ["confirmation_outdated"]
 
 
@@ -428,8 +434,9 @@ def test_adding_a_participating_rider_blocks_until_they_confirm(ready_world):
     w = ready_world
     put_rider(w.admin, w.rid, w.c, capacity=2, start="office", vehicle="scooter")
     ready = readiness(w.admin, w.rid)
-    assert ready["ready"] is False and codes(ready) == ["destination_missing", "not_confirmed"]
+    assert ready["ready"] is False and codes(ready) == ["destination_missing", "offer_open"]
     assert all(b["rider"] == "Rider C" for b in ready["configuration_blockers"])
+    accept(w.rc, w.rid)
     choose(w.rc, w.rid, "last_stop")
     assert codes(readiness(w.admin, w.rid)) == ["not_confirmed"]
     confirm(w.rc, w.rid)
@@ -561,11 +568,13 @@ def test_readiness_walks_through_every_gate(world, db):
     r = readiness(w.admin, w.rid)
     assert r["orders_ready"] is True and r["ready"] is False and codes(r) == ["no_participating_riders"]
     put_rider(w.admin, w.rid, w.a, capacity=3, start="office")
-    assert codes(readiness(w.admin, w.rid)) == ["start_depot_missing", "destination_missing", "not_confirmed"]
+    assert codes(readiness(w.admin, w.rid)) == ["start_depot_missing", "destination_missing", "offer_open"]
     set_depot(w.admin, "office", OFFICE)
     choose(w.ra, w.rid, "warehouse")
-    assert codes(readiness(w.admin, w.rid)) == ["destination_depot_missing", "not_confirmed"]
+    assert codes(readiness(w.admin, w.rid)) == ["destination_depot_missing", "offer_open"]
     set_depot(w.admin, "warehouse", WAREHOUSE)
+    assert codes(readiness(w.admin, w.rid)) == ["offer_open"]
+    accept(w.ra, w.rid)
     assert codes(readiness(w.admin, w.rid)) == ["not_confirmed"]
     confirm(w.ra, w.rid)
     r = readiness(w.admin, w.rid)

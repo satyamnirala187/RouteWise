@@ -9,6 +9,9 @@ reroute (routewise_api/reroute.py): the delivery view follows the rider's EFFECT
 current revision of the current plan, else the plan route), and a destination change after
 planning invalidates only this rider's route (R23).
 
+Owner, 2027-01-02: a rider switches themselves Online, accepts or rejects each round they are offered, confirms the pickup, and can
+mark an order Completed only with a photo. The photo travels inside the status change, so one never arrives without the other.
+
 M5: until the admin issues a round (`delivery_rounds.issued_at`), its orders and plan do not exist for
 riders; it looks like a round that has not been planned. Their own setup stays available, because
 planning needs their confirmation."""
@@ -17,23 +20,28 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field, StrictInt
+from pydantic import AwareDatetime, Base64Bytes, BaseModel, Field, FiniteFloat, StrictInt, field_validator, model_validator
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session as DBSession
 
 from ..config import Settings
 from ..deps import CurrentUser, get_db, get_now, get_settings, require_rider
 from ..locations import manual_pin
-from ..models import NOT_DELIVERED, OPEN_STATUSES, Assignment, DeliveryRound, Depot, Order, PlanningRun, RiderEndpoint, RoundRider, RoutePlan, RouteRevision, StatusOperation
+from ..models import NOT_DELIVERED, OPEN_STATUSES, Assignment, DeliveryPhoto, DeliveryRound, Depot, Order, PlanningRun, RiderEndpoint, RoundRider, RoutePlan, RouteRevision, Session, StatusOperation
+from ..netsafe import UnsafeDestination, validate_url
 from ..orders import order_lock_options, set_status
+from ..push import PUSH_HOSTS
+from ..retention import KEEP_PHOTOS
 from .. import reroute as rr_mod
 from ..rider_routes import ORIGIN_LABELS, awaiting_recalculation, effective_route, revision_view
 from ..riders import (
+    PLACE_DEPOT,
     PRIVATE_KINDS,
+    bump_config,
     bump_own_destination,
     bump_round_input,
     configuration_issues,
@@ -55,6 +63,7 @@ def _rider_view(o: Order) -> dict:
         "order_code": o.order_code,
         "customer_name": o.customer_name,
         "product": o.product,
+        "quantity": o.quantity,
         "contact": o.contact,
         "instructions": o.instructions,
         "lat": o.lat,
@@ -80,6 +89,30 @@ def my_order(order_id: uuid.UUID, current: CurrentUser = Depends(require_rider),
     if order is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Order not found")
     return _rider_view(order)
+
+
+# ------------------------------------------------------------------ Online/Offline and notifications
+
+
+class AvailabilityIn(BaseModel):
+    online: bool | None = None
+    push_endpoint: str | None = Field(default=None, max_length=1000)  # where this phone's browser takes notifications
+
+
+@router.put("/availability")
+def set_availability(body: AvailabilityIn, current: CurrentUser = Depends(require_rider), db: DBSession = Depends(get_db, scope="function")) -> dict:
+    """Online riders can be offered rounds. Rounds a rider is already in do not change."""
+    if body.push_endpoint is not None:
+        try:
+            validate_url(body.push_endpoint, PUSH_HOSTS)
+        except UnsafeDestination:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "This browser's notifications are not supported") from None
+        # A phone notifies only whoever is signed in on it now.
+        db.execute(update(Session).where(Session.push_endpoint == body.push_endpoint).values(push_endpoint=None))
+        current.session.push_endpoint = body.push_endpoint
+    if body.online is not None:
+        current.rider.online = body.online
+    return {"online": current.rider.online}
 
 
 # ------------------------------------------------------------------ own round setup and destination
@@ -124,6 +157,36 @@ def my_rounds(current: CurrentUser = Depends(require_rider), db: DBSession = Dep
     ).all()
     return [{"round_id": str(rnd.id), "round_name": rnd.name, "config_version": rr.config_version,
              "destination_kind": kind, "confirmation": confirmation_state(rr)} for rnd, rr, kind in rows]
+
+
+class OfferIn(BaseModel):
+    accept: bool
+
+
+@router.post("/rounds/{round_id}/offer")
+def answer_offer(round_id: uuid.UUID, body: OfferIn, current: CurrentUser = Depends(require_rider),
+                 db: DBSession = Depends(get_db, scope="function"), now: datetime = Depends(get_now)) -> dict:
+    """Accept or reject a round. Rejecting takes the rider out of it; the admin sees that and may offer it again."""
+    _, rr = _locked_own(db, current, round_id)
+    if rr.offer == "accepted" and not body.accept:
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "offer_answered", "message": "You already accepted this round. Call the office."})
+    if body.accept:
+        rr.offer = "accepted"
+    else:
+        rr.offer, rr.participating = "rejected", False
+        bump_config(db, rr, now)
+    return {"offer": rr.offer}
+
+
+@router.post("/rounds/{round_id}/pickup")
+def confirm_pickup(round_id: uuid.UUID, current: CurrentUser = Depends(require_rider),
+                   db: DBSession = Depends(get_db, scope="function"), now: datetime = Depends(get_now)) -> dict:
+    """The rider has the goods. Always at the round's own place, which is the rider's too: nobody else can join it. The first time counts."""
+    rnd, rr = _locked_own(db, current, round_id)
+    if rnd.issued_at is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "not_issued", "message": "Your route is not ready yet."})
+    rr.picked_up_at = rr.picked_up_at or now
+    return {"picked_up_at": rr.picked_up_at.isoformat()}
 
 
 @router.get("/rounds/{round_id}")
@@ -196,6 +259,7 @@ def confirm_setup(round_id: uuid.UUID, body: ConfirmIn, current: CurrentUser = D
             "message": "This setup cannot be confirmed yet.",
             "issues": issues,
         })
+    rr.offer = "accepted"  # who confirms a setup takes the round
     if rr.confirmed_version != rr.config_version:  # confirming the same version twice changes nothing
         rr.confirmed_version, rr.confirmed_at = rr.config_version, now
         # In-flight solves become stale; no saved route changes meaning by a confirmation alone (the
@@ -217,7 +281,7 @@ def _delivery_item(o: Order, area) -> dict:
                  else "This order's pin is outside the DU North Campus service area; ask your admin to check it.")
     return {
         "id": str(o.id), "order_code": o.order_code, "customer_name": o.customer_name, "product": o.product,
-        "contact": o.contact, "instructions": o.instructions, "status": o.status, "version": o.version,
+        "quantity": o.quantity, "contact": o.contact, "instructions": o.instructions, "status": o.status, "version": o.version,
         "location": {"lat": o.lat, "lng": o.lng} if usable else None, "location_issue": issue,
     }
 
@@ -281,6 +345,8 @@ def my_delivery_rounds(current: CurrentUser = Depends(require_rider), db: DBSess
         c = counts.get(r.id, {})
         out.append({"round_id": str(r.id), "round_name": r.name, "created_at": r.created_at.isoformat(), "participating": joined,
                     "confirmation": confirmation_state(rr) if joined else None, "has_plan": r.id in planned,
+                    "offer": {"place": r.place, "start": rr.start_kind, "vehicle": rr.vehicle, "capacity": rr.capacity}
+                    if joined and rr.offer == "open" else None,
                     "orders": {"pending": c.get("Pending", 0), "postponed": c.get("Postponed", 0),
                                "completed": c.get("Completed", 0)}})
     return out
@@ -374,7 +440,8 @@ def _delivery_view(db: DBSession, me: uuid.UUID, round_id: uuid.UUID, settings: 
         "round_id": str(rnd.id), "round_name": rnd.name, "created_at": rnd.created_at.isoformat(), "participating": joined,
         "setup": None if not joined else {
             "start": _place(rr.start_kind, depots), "destination": _place(endpoint.kind if endpoint else None, depots),
-            "vehicle": rr.vehicle, "confirmation": confirmation_state(rr)},
+            "vehicle": rr.vehicle, "confirmation": confirmation_state(rr),
+            "pickup": _place(PLACE_DEPOT.get(rnd.place, rr.start_kind), depots) | {"at": rr.picked_up_at.isoformat() if rr.picked_up_at else None}},
         "plan": plan_out,
         "sequence": [_stop_entry(n, stops[n], orders_by_id, group_size) for n in sorted(stops)],
         "unsequenced": unsequenced, "postponed": postponed, "completed": completed,
@@ -393,10 +460,35 @@ def _reroute_options(db: DBSession, round_id: uuid.UUID, me: uuid.UUID, settings
 RIDER_TRANSITIONS = {("Pending", "Completed"), ("Pending", "Postponed"), ("Postponed", "Pending")}
 
 
+MAX_PHOTO_BYTES = 1024 * 1024  # the phone sends about 150 KB
+
+
+class PhotoIn(BaseModel):
+    image: Base64Bytes
+    taken_at: AwareDatetime
+    lat: Annotated[FiniteFloat, Field(ge=-90, le=90)] | None = None  # all three, or none when the phone had no position
+    lng: Annotated[FiniteFloat, Field(ge=-180, le=180)] | None = None
+    accuracy_m: Annotated[FiniteFloat, Field(ge=0)] | None = None
+
+    @field_validator("image")
+    @classmethod
+    def _jpeg(cls, v: bytes) -> bytes:
+        if not v.startswith(b"\xff\xd8\xff") or len(v) > MAX_PHOTO_BYTES:
+            raise ValueError("a JPEG photo of at most 1 MB is needed")
+        return v
+
+    @model_validator(mode="after")
+    def _whole_position(self) -> PhotoIn:
+        if len({v is None for v in (self.lat, self.lng, self.accuracy_m)}) > 1:
+            raise ValueError("a position needs lat, lng and accuracy_m")
+        return self
+
+
 class StatusIn(BaseModel):
     status: Literal["Pending", "Postponed", "Completed"]
     expected_version: StrictInt  # the order version the rider was shown
     op_id: uuid.UUID | None = None  # 2B: the phone's name for this change, the same each time it is sent
+    photo: PhotoIn | None = None  # needed for Completed
 
 
 def _status_conflict(code: str, message: str, order: Order | None = None) -> HTTPException:
@@ -433,6 +525,9 @@ def update_my_order_status(order_id: uuid.UUID, body: StatusIn, current: Current
     `order_changed` if not), so a stale request never overwrites newer rider or admin work and
     never reopens a Completed order.
 
+    Completed needs a photo, which is saved in the same transaction. If the office completed the order first, the rider's photo is
+    still kept, unless there is one already.
+
     With an `op_id` (2B) a change that was already accepted returns its first answer, without order or view, even if the
     order has changed or moved to another rider since: the rider's change was saved, and is not applied again."""
     me = current.rider.id
@@ -451,6 +546,10 @@ def update_my_order_status(order_id: uuid.UUID, body: StatusIn, current: Current
         raise _status_conflict("order_reassigned", "This order is no longer assigned to you, so nothing was changed. "
                                                    "Your list has been refreshed.")
     def accepted(changed: bool) -> dict:
+        p = body.photo
+        if p is not None and body.status == "Completed" and (changed or db.get(DeliveryPhoto, order_id) is None):
+            db.merge(DeliveryPhoto(order_id=order_id, rider_id=me, image=p.image, lat=p.lat, lng=p.lng, accuracy_m=p.accuracy_m, received_at=now,
+                                   taken_at=min(max(p.taken_at, now - KEEP_PHOTOS), now)))   # a phone's clock may be wrong, but not absurd
         if body.op_id is not None:
             db.add(StatusOperation(rider_id=me, op_id=body.op_id, order_id=order_id, status=body.status, version=order.version, at=now))
         db.flush()
@@ -468,6 +567,8 @@ def update_my_order_status(order_id: uuid.UUID, body: StatusIn, current: Current
                    f"A {order.status} order cannot be marked {body.status} directly.")
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {"code": "transition_not_allowed", "message": message,
                                                                     "current_status": order.status})
+    if body.status == "Completed" and body.photo is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {"code": "photo_required", "message": "Take a photo of the delivery first."})
     set_status(order, body.status, current.user.id, now)  # 4B: records when and by whom it was completed
     order.version += 1
     order.updated_at = now

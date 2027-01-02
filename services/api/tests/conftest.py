@@ -3,6 +3,7 @@ a controllable clock, and helpers. All customer-like data is synthetic."""
 
 from __future__ import annotations
 
+import base64
 import io
 import os
 import warnings
@@ -107,10 +108,14 @@ def make_user(app, username: str, role: str, password: str = "correct horse batt
         s.add(user)
         s.flush()
         if role == "rider":
-            s.add(Rider(user_id=user.id, display_name=rider_name or username, vehicle=vehicle))
+            s.add(Rider(user_id=user.id, display_name=rider_name or username, vehicle=vehicle, online=True))
         s.commit()
         s.refresh(user)
         return user
+
+
+# The smallest thing the server takes for a delivery photo: a JPEG header. No real picture is needed anywhere in the tests.
+PHOTO = {"image": base64.b64encode(b"\xff\xd8\xff\xe0 synthetic photo").decode(), "taken_at": "2026-10-13T08:59:00Z", "lat": 28.6951, "lng": 77.2147, "accuracy_m": 12.5}
 
 
 class Browser:

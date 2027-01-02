@@ -16,7 +16,7 @@ from sqlalchemy import update as update_stmt
 
 from routewise_api.models import Assignment, DeliveryRound, Order, RoutePlan, StatusOperation
 
-from .conftest import Browser
+from .conftest import PHOTO, Browser
 from .planning_world import PUBLIC_DU, optimize, orders_by_code, plan_now, wait_run
 from .planning_world import world  # noqa: F401  (fixture)
 from .test_concurrency import _wait_for_lock_waiters
@@ -28,7 +28,8 @@ from .test_round_setup import choose, confirm, put_rider, set_depot, setup_of
 
 def post_status(b, order_id, status, version, op_id=None, **kw):
     return b.send("POST", f"/api/rider/orders/{order_id}/status",
-                  json={"status": status, "expected_version": version, **({"op_id": op_id} if op_id else {})}, **kw)
+                  json={"status": status, "expected_version": version, **({"op_id": op_id} if op_id else {}),
+                        **({"photo": PHOTO} if status == "Completed" else {})}, **kw)
 
 
 def item(view, code):

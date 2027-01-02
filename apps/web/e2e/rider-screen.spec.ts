@@ -41,10 +41,13 @@ test("the next stop fills the first screen, and the full route opens row by row"
   await expect(rp.locator("body")).not.toContainText(/Phone \d|Plan version|My setup|\.xlsx/);
   await expect(rp.getByRole("button", { name: "Refresh" })).toHaveCount(0);
 
-  // A double tap on Completed cannot deliver: the second tap lands on Cancel.
+  // A double tap on Completed cannot deliver: it only takes the photo. The question is on the first screen too.
   await stop.getByTestId("next-completed").dblclick();
-  await rp.waitForTimeout(300);
+  await expect(stop.getByAltText("Your photo of the delivery")).toBeVisible();
   expect(await status(codes[0])).toBe("Pending");
+  await expect(stop.getByText("You cannot undo this")).toBeInViewport();
+  for (const name of ["Yes, delivered", "Retake", "Cancel"]) await expect(stop.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+  await stop.getByRole("button", { name: "Cancel" }).click();
   await stop.getByTestId("next-completed").click();
   await expect(stop.getByTestId("next-confirm")).toContainText("You cannot undo this");
   await stop.getByRole("button", { name: "Yes, delivered" }).click();

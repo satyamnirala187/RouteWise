@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session as DBSession
 
+from .. import push
 from ..accounts import set_password
 from ..config import Settings
 from ..deps import CurrentUser, check_origin, get_db, get_now, get_settings, require_user
@@ -31,13 +32,16 @@ class LoginIn(BaseModel):
     password: str = Field(min_length=1, max_length=256)
 
 
-def _session_view(current: CurrentUser) -> dict:
+def _session_view(current: CurrentUser, settings: Settings) -> dict:
     return {
         "username": current.user.username,
         "role": current.user.role,
         "rider_name": current.rider.display_name if current.rider else None,
         "csrf_token": current.session.csrf_token,
         "must_change_password": current.user.must_change_password,
+        # A rider's own switch, and the key their browser needs to ask for notifications.
+        "online": current.rider.online if current.rider else None,
+        "push_key": push.public_key(settings) if current.rider else None,
     }
 
 
@@ -99,8 +103,8 @@ def _checked_user(db: DBSession, key: str, ip: str, password: str, now: datetime
 
 
 @router.get("/session")
-def current_session(current: CurrentUser = Depends(require_user)) -> dict:
-    return _session_view(current)
+def current_session(current: CurrentUser = Depends(require_user), settings: Settings = Depends(get_settings)) -> dict:
+    return _session_view(current, settings)
 
 
 class NewPasswordIn(BaseModel):

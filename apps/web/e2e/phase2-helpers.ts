@@ -1,7 +1,7 @@
 /// <reference lib="dom" />  // page.evaluate() bodies run in the browser
 // Shared helpers for the Phase 2 (step 2C) browser specs. All customers are synthetic and every
 // location is a public OpenStreetMap point from tests/fixtures/public_locations_du_north.json.
-import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
+import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -37,12 +37,18 @@ export async function shotOf(locator: Locator, name: string) {
 
 export const isMobile = () => test.info().project.name === "mobile";
 
+/** The phone's camera: whenever a page asks for a photo, it gets this picture. Call before the page opens. */
+export const camera = (context: BrowserContext) => context.on("page", (p) => p.on("filechooser", (c) => c.setFiles(path.resolve(import.meta.dirname, "../public/icons/icon-512.png"))));
+/** The smallest photo the server takes, for a Completed sent through the API. */
+export const PHOTO = { image: Buffer.from([0xff, 0xd8, 0xff, 0xe0]).toString("base64"), taken_at: "2026-10-13T08:59:00Z", lat: null, lng: null, accuracy_m: null };
+
 /** A page with the current project's viewport (desktop 1280 px or mobile 390 px). */
 export async function newPage(browser: Browser): Promise<Page> {
   const use = test.info().project.use;
   const context = await browser.newContext({
     baseURL: WEB, viewport: use.viewport, isMobile: use.isMobile, hasTouch: use.hasTouch, deviceScaleFactor: use.deviceScaleFactor,
   });
+  camera(context);
   return context.newPage();
 }
 
@@ -117,12 +123,13 @@ export async function riderIds(admin: Api): Promise<Record<string, string>> {
 
 export type Spec = { user: string; vehicle: "scooter" | "bike"; capacity: number; start: "office" | "warehouse"; kind: string; at?: Point };
 
-/** Add riders to a round, choose their destinations as them, and confirm as them. */
+/** Add riders to a round, accept it as them, choose their destinations and confirm. */
 export async function prepareRound(admin: Api, rid: string, specs: Spec[], { confirm = true } = {}) {
   const ids = await riderIds(admin);
   for (const s of specs) {
     await admin.ok("PUT", `/api/admin/rounds/${rid}/riders/${ids[s.user]}`, { vehicle: s.vehicle, capacity: s.capacity, start: s.start });
     const rider = await Api.login(s.user);
+    await rider.ok("POST", `/api/rider/rounds/${rid}/offer`, { accept: true });
     await rider.ok("PUT", `/api/rider/rounds/${rid}/destination`, s.at ? { kind: s.kind, ...s.at } : { kind: s.kind });
     if (confirm) {
       const setup = await rider.json<{ config_version: number }>(`/api/rider/rounds/${rid}`);

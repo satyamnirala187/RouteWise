@@ -5,7 +5,7 @@ import type { RiderProfile } from "./api";
 import RiderAccounts from "./components/RiderAccounts";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-const DEV: RiderProfile = { id: "d", username: "dev.r", display_name: "Dev", default_vehicle: "scooter", place: "A", account_active: true, version: 1 };
+const DEV: RiderProfile = { id: "d", username: "dev.r", display_name: "Dev", default_vehicle: "scooter", place: "A", online: true, account_active: true, version: 1 };
 
 function open(status: number, answer: object, rider = DEV) {
   const sent: { url: string; method?: string; body: unknown }[] = [], reload = vi.fn(), signedOut = vi.fn();

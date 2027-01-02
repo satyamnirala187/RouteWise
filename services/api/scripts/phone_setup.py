@@ -149,7 +149,7 @@ def main() -> int:
             db.flush()
             if name in RIDERS:
                 display, vehicle, *_ = RIDERS[name]
-                db.add(Rider(user_id=u.id, display_name=display, vehicle=vehicle, place="A"))
+                db.add(Rider(user_id=u.id, display_name=display, vehicle=vehicle, place="A", online=True))
         db.commit()
         rider_ids = {n: str(db.scalar(select(Rider.id).join(User, User.id == Rider.user_id).where(User.username == n))) for n in RIDERS}
     eng.dispose()

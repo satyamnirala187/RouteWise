@@ -1,19 +1,20 @@
-"""Admin-only History: the last 15 rounds, newest first, and one round's deliveries. Read-only.
+"""Admin-only History: the last 15 rounds, newest first, one round's deliveries, and the photo that proves a delivery. Read-only.
 
-Returns only what the page shows: time, customer name, rider name, status and why an order was not delivered. No contact number, location, link or instructions."""
+Returns only what the page shows: time, customer name, rider name, status, why an order was not delivered, and when and where its photo was taken. No contact
+number, customer location, link or instructions."""
 
 from __future__ import annotations
 
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session as DBSession
 
 from ..deps import get_db, get_now, require_admin
-from ..history import HISTORY_LIMIT, MAX_QUERY, MAX_ROWS, clock_time, like_pattern, round_label, round_matches
-from ..models import NOT_DELIVERED, Assignment, DeliveryRound, Order, Rider
+from ..history import HISTORY_LIMIT, MAX_QUERY, MAX_ROWS, clock_time, like_pattern, photo_view, round_label, round_matches
+from ..models import NOT_DELIVERED, Assignment, DeliveryPhoto, DeliveryRound, Order, Rider
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
@@ -66,13 +67,22 @@ def deliveries(round_id: uuid.UUID, q: str = Search, db: DBSession = Depends(get
     if rnd is None:  # a round outside the last 15 is not part of History
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Round not found")
     view = _round_view(rnd, now, _counts(db, [rnd.id]))
-    query = (select(Order.id, Order.customer_name, Order.status, Order.completed_at, Rider.display_name, Order.not_delivered_reason)
+    query = (select(Order.id, Order.customer_name, Order.status, Order.completed_at, Rider.display_name, Order.not_delivered_reason,
+                    DeliveryPhoto.taken_at, DeliveryPhoto.lat, DeliveryPhoto.lng, DeliveryPhoto.accuracy_m)
              .outerjoin(Assignment, Assignment.order_id == Order.id).outerjoin(Rider, Rider.id == Assignment.rider_id)
-             .where(Order.round_id == rnd.id))
+             .outerjoin(DeliveryPhoto, DeliveryPhoto.order_id == Order.id).where(Order.round_id == rnd.id))
     if q and not round_matches(view["label"], view["_date"], q):
         query = query.where(_name_clause(q))
     rows = db.execute(query.order_by(Order.completed_at.asc().nulls_last(), Order.order_code).limit(MAX_ROWS + 1)).all()
     return {"round": {k: v for k, v in view.items() if k != "_date"},
             "truncated": len(rows) > MAX_ROWS,
-            "rows": [{"id": str(i), "time": clock_time(done_at), "customer": name, "rider": rider, "status": st, "reason": reason}
-                     for i, name, st, done_at, rider, reason in rows[:MAX_ROWS]]}
+            "rows": [{"id": str(r.id), "time": clock_time(r.completed_at), "customer": r.customer_name, "rider": r.display_name, "status": r.status,
+                      "reason": r.not_delivered_reason, "photo": photo_view(r)} for r in rows[:MAX_ROWS]]}
+
+
+@router.get("/orders/{order_id}/photo")
+def delivery_photo(order_id: uuid.UUID, db: DBSession = Depends(get_db, scope="function")) -> Response:
+    image = db.scalar(select(DeliveryPhoto.image).where(DeliveryPhoto.order_id == order_id))
+    if image is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No photo")
+    return Response(image, media_type="image/jpeg")

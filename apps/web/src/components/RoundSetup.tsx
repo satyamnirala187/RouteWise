@@ -106,7 +106,8 @@ function RoundRiderRow({ roundId, rider, onSaved, onReload, onUnauthorized }: {
     <li className="py-4 first:pt-0 last:pb-0" data-testid="round-rider" data-rider={name}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="mr-auto min-w-0 break-words text-[17px] font-extrabold">{name} <span className="font-normal text-rw-muted">({rider.username})</span></span>
-        {rider.participating && <ConfirmationStatus state={rider.confirmation.state} />}
+        {rider.offer === "rejected" ? <StatusDot tone="red">Rejected</StatusDot>
+          : rider.participating && (rider.offer === "open" ? <StatusDot tone="amber">Offered</StatusDot> : <ConfirmationStatus state={rider.confirmation.state} />)}
       </div>
       {rider.participating && (
         <p className="mt-1 text-rw-muted" data-testid="destination-kind">Destination: {destinationLabel(rider.destination?.kind)}</p>
@@ -187,7 +188,7 @@ function AddRider({ roundId, place, addable, onAdded, onUnauthorized }: {
           <label className={label}>Rider
             <select className={field} value={riderId} onChange={(e) => setRiderId(e.target.value)} required>
               <option value="">Choose…</option>
-              {addable.map((p) => <option key={p.id} value={p.id}>{p.display_name} ({p.username})</option>)}
+              {addable.map((p) => <option key={p.id} value={p.id} disabled={!p.online}>{p.display_name} ({p.username}){!p.online && " · Offline"}</option>)}
             </select>
           </label>
           <label className={label}>Vehicle

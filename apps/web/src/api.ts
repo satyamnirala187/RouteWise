@@ -11,6 +11,8 @@ export interface SessionInfo {
   rider_name: string | null;
   csrf_token: string;
   must_change_password: boolean;   // a temporary password: the API refuses everything else until it is replaced
+  online: boolean | null;          // a rider's own switch: only an Online rider is offered a round
+  push_key: string | null;         // what a rider's browser needs to ask for notifications
 }
 
 export class ApiError extends Error {
@@ -144,6 +146,11 @@ export async function logout(): Promise<void> {
 /** Where a round's goods are kept. A round has one place, and its riders deliver from that one only. */
 export type GoodsPlace = "A" | "B";
 export const GOODS_PLACES: GoodsPlace[] = ["A", "B"];
+export const goods = (o: { product: string; quantity: number | null }) => (o.quantity ? `${o.product} × ${o.quantity}` : o.product);
+/** A rider's answer to being added to a round. */
+export type Offer = "open" | "accepted" | "rejected";
+/** When and where a delivery photo was taken, as the phone said. The photo itself: `/api/admin/orders/{id}/photo`. */
+export interface PhotoInfo { time: string; lat: number | null; lng: number | null; accuracy_m: number | null; }
 export type Status = "Pending" | "Postponed" | "Completed";
 /** What the admin sees and sets. A rider never sees a closed (Not delivered) order. */
 export type AdminStatus = Status | "Not delivered";
@@ -193,15 +200,16 @@ export interface StopGroupOverview {
 }
 
 export interface HistoryRound { id: string; label: string; orders: number; completed: number; not_delivered: number; }
-export interface HistoryDelivery { id: string; time: string | null; customer: string; rider: string | null; status: AdminStatus; reason: string | null; }
+export interface HistoryDelivery { id: string; time: string | null; customer: string; rider: string | null; status: AdminStatus; reason: string | null; photo: PhotoInfo | null; }
 export interface HistoryDetail { round: HistoryRound; truncated: boolean; rows: HistoryDelivery[]; }
 export interface RoundSummary { id: string; name: string; label: string; created_at: string; place: GoodsPlace | null; orders: number; needs_pin: number; }
 export type LiveAttentionCode = "stale_route" | "run_failed" | "endpoint_outdated" | "postponed";
 export interface LiveRound {
   generated_at: string; round: { id: string; label: string };
   totals: { orders: number; completed: number; pending: number; not_delivered: number };
-  riders: { id: string; name: string; done: number; total: number; state: "idle" | "delivering" | "complete" }[];
+  riders: { id: string; name: string; done: number; total: number; state: "idle" | "delivering" | "complete"; picked_up: string | null }[];
   attention: { code: LiveAttentionCode; rider: string | null; count: number | null }[];
+  photos: { id: string; order_code: string; rider: string; photo: PhotoInfo }[];   // newest first
 }
 export interface ConfigurationBlocker { code: string; reason: string; rider_id?: string; rider?: string; }
 export type Mode = "equal" | "smart" | "manual";
@@ -237,7 +245,7 @@ export interface Depot {
 }
 export type Depots = Record<DepotKind, Depot | null>;
 export interface RiderProfile {
-  id: string; username: string; display_name: string; default_vehicle: Vehicle | null; place: GoodsPlace | null; account_active: boolean; version: number;
+  id: string; username: string; display_name: string; default_vehicle: Vehicle | null; place: GoodsPlace | null; online: boolean; account_active: boolean; version: number;
 }
 export interface AdminAccount { id: string; username: string; account_active: boolean; temporary_password: boolean; }
 export type ConfirmationState = "confirmed" | "not_confirmed" | "outdated";
@@ -245,7 +253,7 @@ export interface Confirmation { state: ConfirmationState; confirmed_version: num
 export interface SetupIssue { code: string; reason: string; }
 /** Admin view of one rider in a round: destination kind only, never Home/Custom coordinates. */
 export interface RoundRider {
-  rider_id: string; display_name: string; username: string; account_active: boolean; participating: boolean;
+  rider_id: string; display_name: string; username: string; account_active: boolean; participating: boolean; offer: Offer;
   vehicle: Vehicle; capacity: number; start: DepotKind; destination: { kind: DestinationKind } | null;
   config_version: number; confirmation: Confirmation; issues: SetupIssue[];
 }
@@ -344,9 +352,10 @@ export interface ImportPreview {
 export interface DeliveryRoundSummary {
   round_id: string; round_name: string; created_at: string; participating: boolean; confirmation: ConfirmationState | null;
   has_plan: boolean; orders: { pending: number; postponed: number; completed: number };
+  offer: { place: GoodsPlace | null; start: DepotKind; vehicle: Vehicle; capacity: number } | null;   // set while the rider has not answered
 }
 export interface DeliveryItem {
-  id: string; order_code: string; customer_name: string; product: string; contact: string;
+  id: string; order_code: string; customer_name: string; product: string; quantity: number | null; contact: string;
   instructions: string | null; status: Status;
   version: number;  // sent back with a status update (3B)
   location: { lat: number; lng: number } | null;  // only a resolved pin inside the service area
@@ -355,7 +364,8 @@ export interface DeliveryItem {
 export interface DeliveryPlace { kind: DestinationKind; label: string | null; }
 export interface DeliveryView {
   round_id: string; round_name: string; created_at: string; participating: boolean;
-  setup: { start: DeliveryPlace; destination: DeliveryPlace | null; vehicle: Vehicle; confirmation: ConfirmationState } | null;
+  setup: { start: DeliveryPlace; destination: DeliveryPlace | null; vehicle: Vehicle; confirmation: ConfirmationState;
+           pickup: DeliveryPlace & { at: string | null } } | null;   // where this round's goods are, and when the rider took them
   plan: {
     version: number; is_current: true; created_at: string; out_of_date: boolean; progress_since_plan: boolean;
     superseded_versions: number;

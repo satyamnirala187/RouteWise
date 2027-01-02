@@ -1,7 +1,7 @@
 """Admin-only Live: one round's progress at a glance. Read-only.
 
-Returns counts, per-rider progress and attention reasons only. No device position (none is ever stored), no customer name, contact,
-location or instructions, and no rider destination."""
+Returns counts, per-rider progress, attention reasons, and when and where each delivery photo was taken, by order code. No other device
+position (none is ever stored), no customer name, contact, location or instructions, and no rider destination."""
 
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DBSession
 
 from ..deps import get_db, get_now, require_admin
-from ..history import round_label
-from ..models import NOT_DELIVERED, OPEN_STATUSES, Assignment, DeliveryRound, Order, PlanningRun, Rider, RoundRider, RoutePlan
+from ..history import clock_time, photo_view, round_label
+from ..models import NOT_DELIVERED, OPEN_STATUSES, Assignment, DeliveryPhoto, DeliveryRound, Order, PlanningRun, Rider, RoundRider, RoutePlan
 from ..planning import plan_validity
 from ..riders import confirmation_state
 
@@ -46,8 +46,9 @@ def live(round_id: uuid.UUID, db: DBSession = Depends(get_db, scope="function"),
     for rid in sorted(names, key=lambda r: (names[r].lower(), str(r))):
         n, done, post, still_open = held.get(rid, (0, 0, 0, 0))
         state = "idle" if n == 0 else "complete" if still_open == 0 else "delivering"
-        riders.append({"id": str(rid), "name": names[rid], "done": done, "total": n, "state": state})
         rr = setups.get(rid)
+        riders.append({"id": str(rid), "name": names[rid], "done": done, "total": n, "state": state,
+                       "picked_up": clock_time(rr.picked_up_at) if rr is not None else None})
         if rr is not None and rr.participating and confirmation_state(rr) == "outdated":
             attention.append({"code": "endpoint_outdated", "rider": names[rid], "count": None})
         if post:
@@ -63,7 +64,12 @@ def live(round_id: uuid.UUID, db: DBSession = Depends(get_db, scope="function"),
     if last_run in FAILED_RUN_STATES:
         attention.insert(0, {"code": "run_failed", "rider": None, "count": None})
 
+    photos = db.execute(select(Order.id, Order.order_code, Rider.display_name, DeliveryPhoto.taken_at, DeliveryPhoto.lat, DeliveryPhoto.lng, DeliveryPhoto.accuracy_m)
+                        .join(DeliveryPhoto, DeliveryPhoto.order_id == Order.id).join(Rider, Rider.id == DeliveryPhoto.rider_id)
+                        .where(Order.round_id == round_id).order_by(DeliveryPhoto.taken_at.desc(), Order.order_code)).all()
+
     return {"generated_at": now.isoformat(), "round": {"id": str(rnd.id), "label": round_label(rnd.created_at, now)[0]},
             "totals": {"orders": total, "completed": by_status.get("Completed", 0), "pending": by_status.get("Pending", 0),
                        "not_delivered": by_status.get(NOT_DELIVERED, 0)},
-            "riders": riders, "attention": attention}
+            "riders": riders, "attention": attention,
+            "photos": [{"id": str(p.id), "order_code": p.order_code, "rider": p.display_name, "photo": photo_view(p)} for p in photos]}

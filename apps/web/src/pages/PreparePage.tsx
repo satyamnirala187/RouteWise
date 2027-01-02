@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import {
-  api, ApiError, farPins, KIND_LABEL, GOODS_PLACES, type AdminOrder, type FarPin, type GoodsPlace, type Plan, type PlanningRun, type PlanRoute, type PlanVersion, type RoundRider,
+  api, ApiError, farPins, goods, KIND_LABEL, GOODS_PLACES, type AdminOrder, type FarPin, type GoodsPlace, type Plan, type PlanningRun, type PlanRoute, type PlanVersion, type RoundRider,
   type RunState, type SkippedRow, type StopGroupOverview,
 } from "../api";
 import ImportSheet from "../components/ImportSheet";
@@ -35,7 +35,6 @@ export function maskPhone(contact: string): string | null {
   return digits.length >= 8 ? `${digits.slice(0, 2)}XXX XXXXX` : null;
 }
 const needsFix = (o: AdminOrder) => o.status !== "Not delivered" && (o.location.state !== "resolved" || o.location.in_service_area === false);
-const goods = (o: AdminOrder) => (o.quantity ? `${o.product} × ${o.quantity}` : o.product);
 const riderReady = (r: RoundRider) => r.confirmation.state === "confirmed" && r.issues.length === 0;
 const minutes = (s: number) => Math.max(1, Math.round(s / 60));
 
@@ -265,11 +264,12 @@ export default function PreparePage({ onUnauthorized }: { onUnauthorized: () => 
                     <span aria-hidden="true" className="grid size-[34px] shrink-0 place-items-center rounded-full border border-rw-line bg-rw-deep text-sm font-extrabold">{r.display_name[0]}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-[17px] font-extrabold leading-tight">{r.display_name}</span>
-                      <span className="block text-sm text-rw-muted">{r.destination ? KIND_LABEL[r.destination.kind] : "No destination"} · {r.confirmation.state.replace("_", " ")}</span>
+                      <span className="block text-sm text-rw-muted">{r.destination ? KIND_LABEL[r.destination.kind] : "No destination"} · {r.offer === "open" ? "offered" : r.confirmation.state.replace("_", " ")}</span>
                     </span>
                     <StatusDot tone={riderReady(r) ? "green" : "amber"}>{riderReady(r) ? "Ready" : "Not ready"}</StatusDot>
                   </li>
                 ))}
+                {riders.filter((r) => r.offer === "rejected").map((r) => <li key={r.rider_id}><StatusDot tone="red">{r.display_name} rejected this round</StatusDot></li>)}
                 {participating.length === 0 && <li className="text-rw-muted">No riders in this round.</li>}
               </ul>
             </Card>

@@ -116,7 +116,7 @@ test("full round: import, mixed fleet from both starts, rider confirmations, pla
   const rows = page.getByTestId("round-rider");
   await expect(rows).toHaveCount(3);
   await expect(rows.filter({ hasText: "Bilal" }).getByLabel("Vehicle for Bilal")).toHaveValue("bike");
-  await expect(rows.getByTestId("confirmation")).toHaveText(["Not confirmed", "Not confirmed", "Not confirmed"]);
+  await expect(rows.getByText("Offered", { exact: true })).toHaveCount(3);
   await expectNoHorizontalOverflow(page);
   await shot(page, "02-round-setup-unconfirmed");
 
@@ -124,7 +124,7 @@ test("full round: import, mixed fleet from both starts, rider confirmations, pla
   await page.getByRole("dialog").getByRole("button", { name: "Plan options" }).click();   // one drawer replaces the other
   await expect(page.getByRole("dialog", { name: "Plan options" })).toBeVisible();
   await expect(optimizeButton(page)).toBeDisabled();
-  await expect(page.getByTestId("configuration-blockers")).toContainText("Asha has not confirmed their setup");
+  await expect(page.getByTestId("configuration-blockers")).toContainText("Asha has not accepted this round yet");
   await expect(page.getByTestId("optimize-why")).toContainText("finish the readiness checklist");
   await expect(page.getByTestId("configuration-blockers")).not.toContainText("has not chosen a destination");
   await expect(page.getByTestId("readiness-checklist")).toContainText("limit 80 per run");
@@ -139,7 +139,10 @@ test("full round: import, mixed fleet from both starts, rider confirmations, pla
     const rp = await newPage(browser);
     await signIn(rp, user);
     await gotoRound(rp, "/rider", rid);  // one round at a time since 3A
-    const c = card(rp, rid);
+    const c = card(rp, rid), offer = rp.locator(`[data-testid=offer][data-round="${rid}"]`);
+    await expect(c).toHaveCount(0);   // only offered: not theirs yet
+    await offer.getByRole("button", { name: "Accept" }).click();
+    await expect(offer).toHaveCount(0);
     await expect(c.getByTestId("confirmation")).toHaveText("Destination not confirmed");
     if (user === "p2_asha") {
       await expectNoHorizontalOverflow(rp);

@@ -4,7 +4,7 @@
 // placed: a tap on Call is dispatched with the tel: navigation suppressed by the test.
 import { expect, test, type Page, type Route } from "@playwright/test";
 import {
-  Api, P, ensureDepots, expectNoBrowserStorage, expectNoHorizontalOverflow, hold, newPage, prepareRound, signIn,
+  Api, P, PHOTO, ensureDepots, expectNoBrowserStorage, expectNoHorizontalOverflow, hold, newPage, prepareRound, signIn,
 } from "./phase2-helpers";
 import { comeBack, edit, newRound, orderCard, ordersOf, plan, riderPage, roundPicker, shooter, telUrl } from "./phase3-helpers";
 
@@ -28,7 +28,7 @@ async function soloRound(admin: Api, user = "p2_dev") {
 /** The rider's own status change through the API (arranging state only). */
 async function riderStatus(me: Api, admin: Api, rid: string, code: string, status: string) {
   const o = (await ordersOf(admin, rid))[code];
-  await me.ok("POST", `/api/rider/orders/${o.id}/status`, { status, expected_version: o.version });
+  await me.ok("POST", `/api/rider/orders/${o.id}/status`, { status, expected_version: o.version, ...(status === "Completed" && { photo: PHOTO }) });
 }
 
 /** Hold matching requests until released; then forward them unchanged. */

@@ -155,7 +155,7 @@ Plans also report `progress_since_plan` (only progress since; the remaining save
 
 **Provisional limits** (configurable): `ROUTEWISE_REROUTE_GPS_MAX_ACCURACY_M` (100), `ROUTEWISE_REROUTE_GPS_MAX_AGE_S` (60) and `ROUTEWISE_REROUTE_SOLVE_SECONDS` (10).
 
-**Privacy.** Device positions are used in memory only, and never stored or logged.
+**Privacy.** Device positions are used in memory only, and never stored or logged. The one exception is the position of a delivery photo (migration 0013), deleted with the photo.
 
 Details: [the step 4B report](phase4/STEP-4B-REPORT.md).
 
@@ -202,7 +202,7 @@ A **production build** registers a service worker (`/sw.js`) that caches only th
 - **A port that once served the built app keeps its worker.** If you later run something else on the same `localhost:<port>`, clear it (Chrome: site settings → clear data, or DevTools → Application → Service workers → Unregister).
 - **Server header changes and the cached shell:** the cached `index.html` keeps the headers it was installed with (CSP, Permissions-Policy). A header change that comes without a changed web build reaches installed phones only when the worker updates, and the worker updates only when a shell file's bytes change. Release such a change together with a rebuild that changes the shell, and check it on a phone that has the previous build installed. (The geolocation incident was this kind of header.)
 - **Updates:** a new build installs in the background and waits; it is used the next time the app is opened, or when the rider taps "Reload to update". Nothing reloads by itself. Older shell caches (`rw-shell-*` only) are removed when the new build takes over.
-- **The rider's saved route (step 2A):** `src/offline/snapshot.ts` keeps one record in IndexedDB (`routewise`), written only from `GET /api/rider/snapshot`. `api.ts` deletes it on log-in, log-out and `account_disabled`; it expires after 18 hours. Nothing else may store customer data in the browser. Unsent status changes are in `routewise-queue` (`src/offline/queue.ts`, step 2B, no customer data) and survive log-out ([report](phase5/step2b/REPORT.md)). Tests: `e2e/fastapi-offline-route.spec.ts` ([report](phase5/step2a/REPORT.md)).
+- **The rider's saved route (step 2A):** `src/offline/snapshot.ts` keeps one record in IndexedDB (`routewise`), written only from `GET /api/rider/snapshot`. `api.ts` deletes it on log-in, log-out and `account_disabled`; it expires after 18 hours. Nothing else may store customer data in the browser. Unsent status changes are in `routewise-queue` (`src/offline/queue.ts`, step 2B, no customer data except the photo of a waiting Completed) and survive log-out ([report](phase5/step2b/REPORT.md)). Tests: `e2e/fastapi-offline-route.spec.ts` ([report](phase5/step2a/REPORT.md)).
 
 ## Real-phone testing (Phase 3 Wi-Fi; localhost mode since 4D)
 
@@ -210,9 +210,16 @@ A **production build** registers a service worker (`/sw.js`) that caches only th
 
 **Schema check (since 4B).** `scripts/phone-server.sh` first runs `services/api/scripts/phone_db.py check` (read-only) and does not start if `routewise_phone` is on an older migration than the code, printing what to do. It never resets, rebuilds or migrates. To bring an older phone database up to date **and keep its data**, run `services/api/.venv/bin/python services/api/scripts/phone_db.py upgrade` yourself; it touches only `routewise_phone`. `phone_setup.py` remains the explicit, data-deleting rebuild. See guide section A0.
 
+## Round offers, notifications and delivery photos (migration 0013)
+
+- **Online/Offline** is the rider's own switch (`PUT /api/rider/availability`). Only an Online rider can be added to a round; it changes nothing about rounds they are in.
+- **Offer.** Adding a rider, also again, sets `round_riders.offer = 'open'`. `POST /api/rider/rounds/{id}/offer` answers it; an open offer blocks planning (`offer_open`). Riders who joined before count as accepted.
+- **Notifications** are Web Push without content (`routewise_api/push.py`): the VAPID key comes from `ROUTEWISE_SECRET_KEY`, the address is kept on the session and ends with it, and only the push services of Chrome, Firefox and Safari are called. They need HTTPS or localhost. Without them the rider page still finds the offer within 30 seconds while it is open. Tests never reach a push service.
+- **Photo.** A rider's Completed needs `photo` (JPEG, at most 1 MB; the phone sends 1280 px, quality 0.6) and is refused without one (`photo_required`). An admin can complete an order without a photo. `GET /api/admin/orders/{id}/photo` is for admins only.
+
 ## Customer-data purge
 
-`cd services/api && .venv/bin/python -m routewise_api.cli purge` deletes the customer details of rounds finished 30 days ago ([report](phase5/retention/REPORT.md)). It is meant to run nightly, is safe to repeat, and has no force option. A new column or table that holds customer data must be added to `routewise_api/retention.py`.
+`cd services/api && .venv/bin/python -m routewise_api.cli purge` deletes the customer details of rounds finished 30 days ago and delivery photos received 15 days ago ([report](phase5/retention/REPORT.md)). It is meant to run nightly, is safe to repeat, and has no force option. A new column or table that holds customer data must be added to `routewise_api/retention.py`.
 
 ## Database
 

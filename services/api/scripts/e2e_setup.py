@@ -70,9 +70,9 @@ def main() -> int:
             users[name] = u
             if name in PHASE2_RIDERS or name in PHASE3_RIDERS:
                 display, vehicle = {**PHASE2_RIDERS, **PHASE3_RIDERS}[name]
-                db.add(Rider(user_id=u.id, display_name=display, vehicle=vehicle, place="A"))
+                db.add(Rider(user_id=u.id, display_name=display, vehicle=vehicle, place="A", online=True))
             elif u.role == "rider":
-                db.add(Rider(user_id=u.id, display_name="Rider A" if "_a_" in name else "Rider B", vehicle="scooter", place="A"))
+                db.add(Rider(user_id=u.id, display_name="Rider A" if "_a_" in name else "Rider B", vehicle="scooter", place="A", online=True))
         db.flush()
         rnd = DeliveryRound(name="Seeded round (synthetic)", created_by=users["admin_e2e"].id, issued_at=func.now())
         db.add(rnd)

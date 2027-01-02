@@ -94,7 +94,7 @@ def test_nothing_about_contact_or_location_leaves_the_server(app, db, admin, wor
     r = add_round(db, world.admin_id, NOW, [("Ananya Sharma", world.asha, "Completed", NOW)])
     lst, det = admin.get("/api/admin/history"), admin.get(f"/api/admin/history/{r.id}/deliveries")
     assert set(lst.json()[0]) == {"id", "label", "orders", "completed", "not_delivered"}
-    assert set(det.json()) == {"round", "truncated", "rows"} and set(det.json()["rows"][0]) == {"id", "time", "customer", "rider", "status", "reason"}
+    assert set(det.json()) == {"round", "truncated", "rows"} and set(det.json()["rows"][0]) == {"id", "time", "customer", "rider", "status", "reason", "photo"}
     for text in (lst.text, det.text):
         for secret in (CONTACT, LINK, "LEAK-NOTE", "28.69", "77.21", "contact", "lat", "lng", "location", "instructions"):
             assert secret not in text, secret

@@ -8,7 +8,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { Api, closeDrawer, ensureDepots, openDrawer, state } from "./phase2-helpers";
+import { Api, camera, closeDrawer, ensureDepots, openDrawer, state } from "./phase2-helpers";
 import { codesShown, dirUrl, orderCard, ordersOf, telUrl } from "./phase3-helpers";
 import { PT, result, sequenceCodes, viewOf } from "./phase4d-helpers";
 import { E2E_DIST, install, queued, run, savedRoute, signInAt } from "./shell-server";
@@ -49,6 +49,9 @@ test.beforeAll(async () => {
   for (const r of RIDERS) {
     state.passwords[r.user] = randomUUID();
     await admin.ok("POST", "/api/admin/riders", { username: r.user, display_name: r.name, default_vehicle: r.vehicle, place: "A", password: state.passwords[r.user] });
+    const rider = await Api.login(r.user);
+    await rider.ok("PUT", "/api/rider/availability", { online: true });
+    await rider.ctx.dispose();
   }
   await admin.ctx.dispose();
 });
@@ -108,9 +111,11 @@ state.pilot.forEach(({ workbook, rows }, index) => test(`pilot round ${index + 1
     const phones: Phone[] = [];
     for (const r of RIDERS) {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "allow" });
+      camera(ctx);
       const page = await ctx.newPage();
       await install(page, server.origin);
       await signInAt(page, server.origin, r.user);
+      await page.getByTestId("offer").getByRole("button", { name: "Accept" }).click();
       await page.getByRole("radio", { name: r.end ? "Office" : "Last stop" }).check();
       await page.getByRole("button", { name: "Confirm destination" }).click();
       await expect(page.getByTestId("confirmation")).toContainText("Destination confirmed");
@@ -154,7 +159,7 @@ state.pilot.forEach(({ workbook, rows }, index) => test(`pilot round ${index + 1
         const r = row[code], stop = p.page.getByTestId("next-customer");
         await expect(next(p.page)).toHaveText(code);
         await expect(p.page.getByTestId("next-name")).toHaveText(r.name);
-        await expect(stop).toContainText(r.product);
+        await expect(stop).toContainText(`${r.product} × ${r.quantity}`);
         await expect(stop.getByTestId("next-navigate")).toHaveAttribute("href", dirUrl(r.lat, r.lng));
         await expect(stop.getByTestId("next-call")).toHaveAttribute("href", telUrl(r.contact));
       };
@@ -163,7 +168,7 @@ state.pilot.forEach(({ workbook, rows }, index) => test(`pilot round ${index + 1
         for (const code of p.left) {
           const r = row[code], card = orderCard(p.page, code);
           await expect(card.getByTestId("customer")).toHaveText(r.name);
-          await expect(card.getByTestId("product")).toHaveText(r.product);
+          await expect(card.getByTestId("product")).toHaveText(`${r.product} × ${r.quantity}`);
           await expect(card.getByTestId("contact")).toHaveText(`Contact: ${r.contact}`);
           await expect(card.getByTestId("navigate-link")).toHaveAttribute("href", dirUrl(r.lat, r.lng));
         }
@@ -284,6 +289,12 @@ state.pilot.forEach(({ workbook, rows }, index) => test(`pilot round ${index + 1
       }));
       for (const p of phones) { await seesRoute(p); await seesNext(p, p.left[0]); }
       await checkLive();
+      for (const p of phones) {
+        await expect(p.page.getByTestId("pickup")).toContainText(`${rows.length / 2} orders · Office`);   // Place A, wherever the rider starts
+        await p.page.getByRole("button", { name: "Picked up" }).click();
+        await expect(p.page.getByTestId("pickup")).toHaveCount(0);
+      }
+      await expect(live.getByText(/^Picked up \d\d:\d\d$/)).toHaveCount(2, { timeout: MINUTE });
 
       for (const p of phones) await withoutGps(p, "Location is not allowed", "start", p.start);
       for (const p of phones) { await deliver(p); await byGps(p, "gps_r1"); await unavailable(p); }
@@ -347,6 +358,17 @@ state.pilot.forEach(({ workbook, rows }, index) => test(`pilot round ${index + 1
         return [cells[1], cells[2].replace("Rider: ", ""), cells[3], /^\d\d:\d\d$/.test(cells[0])];
       }).sort());
       await expect.poll(shown).toEqual(expected());
+      // Every delivery made on a phone has its photo, also the ones made offline; the office's own entries have none.
+      const photos = rows.length - 1 - (phoneDies ? 1 : 0);
+      await expect(live.getByTestId("live-photos").getByRole("listitem")).toHaveCount(photos, { timeout: MINUTE });
+      const proof = admin.getByTestId("delivery-photo");
+      await expect(proof).toHaveCount(photos);
+      await expect(proof.getByText("No location")).toHaveCount(2);   // the first delivery of each phone, before location was allowed
+      await expect(proof.filter({ hasText: /28\.\d{4}, 77\.\d{4} ±(20|500) m$/ })).toHaveCount(photos - 2);
+      for (const img of await proof.getByRole("img").all()) {
+        await img.scrollIntoViewIfNeeded();
+        await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(512);
+      }
       await admin.getByRole("searchbox").fill(b.name);
       await expect.poll(shown).toEqual(expected(b.name));
 

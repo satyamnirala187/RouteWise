@@ -14,15 +14,19 @@ const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body
 
 describe("places", () => {
   it("offers a round only the riders of its place, and a round from before places every rider", async () => {
-    const rider = (name: string, place: string | null) => ({ id: name, username: name, display_name: name, default_vehicle: "bike", place, account_active: true, version: 1 });
+    const rider = (name: string, place: string | null) => ({ id: name, username: name, display_name: name, default_vehicle: "bike", place, online: name !== "N", account_active: true, version: 1 });
     vi.stubGlobal("fetch", (url: string) => json(url === "/api/admin/riders" ? [rider("X", "A"), rider("Z", "B"), rider("N", null)] : url.endsWith("/riders") ? [] : { configuration_blockers: [], riders: { participating: 0, confirmed: 0 } }));
+    const offline: string[] = [];
     const offered = async (place: "A" | "B" | null) => {
       render(<RoundSetup roundId="r" place={place} onPlan={() => {}} onUnauthorized={() => {}} />);
-      const names = [...(await screen.findByLabelText<HTMLSelectElement>("Rider")).options].map((o) => o.value).filter(Boolean);
+      const options = [...(await screen.findByLabelText<HTMLSelectElement>("Rider")).options];
+      const names = options.map((o) => o.value).filter(Boolean);
+      offline.push(...options.filter((o) => o.disabled).map((o) => o.textContent!));
       cleanup();
       return names;
     };
     expect([await offered("A"), await offered("B"), await offered(null)]).toEqual([["X"], ["Z"], ["X", "Z", "N"]]);
+    expect(offline).toEqual(["N (N) · Offline"]);   // seen, but only an Online rider can be added
   });
 
   it("edits an order's quantity and shows the round's place without a way to change it", async () => {

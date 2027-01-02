@@ -8,7 +8,7 @@ const json = (status: number, body: unknown) => Promise.resolve(new Response(JSO
 const A = { id: "a", label: "Today · Evening", orders: 4, completed: 2, not_delivered: 1 };
 const B = { id: "b", label: "Yesterday · Morning", orders: 1, completed: 1, not_delivered: 0 };
 const rows = (id: string) => id === "a"
-  ? [{ id: "1", time: "18:12", customer: "Ananya Sharma", rider: "Asha", status: "Completed" }, { id: "2", time: null, customer: "Old Customer", rider: "Rohan", status: "Completed" },
+  ? [{ id: "1", time: "18:12", customer: "Ananya Sharma", rider: "Asha", status: "Completed", photo: { time: "18:10", lat: null, lng: null, accuracy_m: null } }, { id: "2", time: null, customer: "Old Customer", rider: "Rohan", status: "Completed" },
      { id: "3", time: null, customer: "Rahul Verma", rider: null, status: "Postponed" }, { id: "5", time: null, customer: "Meera Nair", rider: "Asha", status: "Not delivered", reason: "Shop closed" }]
   : [{ id: "4", time: "09:05", customer: "Priya Singh", rider: "Asha", status: "Completed" }];
 const calls: string[] = [];
@@ -30,7 +30,8 @@ describe("History page", () => {
     open();
     const table = await screen.findByTestId("deliveries");
     const body = within(table).getAllByRole("row").slice(1).map((r) => r.textContent);
-    expect(body).toEqual(["18:12Ananya SharmaRider: AshaCompleted", "—Old CustomerRider: RohanCompleted", "—Rahul VermaRider: —Postponed", "—Meera NairRider: AshaNot deliveredShop closed"]);   // a missing time or rider shows a dash
+    expect(body).toEqual(["18:12Ananya SharmaRider: AshaCompleted18:10No location", "—Old CustomerRider: RohanCompleted", "—Rahul VermaRider: —Postponed", "—Meera NairRider: AshaNot deliveredShop closed"]);   // a missing time or rider shows a dash
+    expect(within(table).getAllByRole("img").map((i) => i.getAttribute("src"))).toEqual(["/api/admin/orders/1/photo"]);
     expect(screen.getByText("2 / 4 completed · 1 not delivered")).toBeTruthy();
     expect(within(screen.getByTestId("rounds")).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Today · Evening4 orders · 2 completed · 1 not delivered", "Yesterday · Morning1 orders · 1 completed"]);

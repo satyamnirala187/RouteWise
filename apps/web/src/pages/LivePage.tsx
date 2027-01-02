@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type LiveRound } from "../api";
+import DeliveryPhoto from "../components/DeliveryPhoto";
 import { useErrorHandler, useRounds } from "../useRounds";
 import { Card, cardTitle, PageHeader, quietButton, StatusDot, Track, type Tone } from "../ui/primitives";
 
@@ -94,10 +95,11 @@ export default function LivePage({ onUnauthorized }: { onUnauthorized: () => voi
                   <li key={r.id}>
                     <p className="flex items-baseline justify-between"><span className="text-[21px] font-extrabold tracking-[-0.03em]">{r.name}</span><span className="text-xl font-extrabold">{r.done} / {r.total}</span></p>
                     <Track className="mt-1.5 h-2.5" fill="bg-rw-ink" value={r.done} max={r.total} label={`${r.name}: deliveries completed`} />
-                    <p className="mt-1.5">
+                    <p className="mt-1.5 flex items-baseline justify-between gap-3">
                       <StatusDot tone={r.state === "complete" ? "green" : "blue"}>
                         {r.state === "complete" ? "Route complete" : r.state === "idle" ? "No orders" : r.done === 0 ? "Waiting" : "Delivering"}
                       </StatusDot>
+                      {(r.picked_up || r.state === "delivering") && <span className="text-[15px] text-rw-muted">{r.picked_up ? `Picked up ${r.picked_up}` : "Not picked up"}</span>}
                     </p>
                   </li>
                 ))}
@@ -112,6 +114,19 @@ export default function LivePage({ onUnauthorized }: { onUnauthorized: () => voi
               </ul>
               {complete && <p className="mt-4 text-[17px] text-rw-muted">All deliveries completed.</p>}
             </Card>
+            {shown.photos.length > 0 && (
+              <Card className="p-5 lg:col-span-2" label="Delivery photos">
+                <h2 className={cardTitle}>Delivery photos</h2>
+                <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="live-photos">
+                  {shown.photos.map((p) => (
+                    <li key={p.id}>
+                      <p className="text-[17px] font-extrabold">{p.order_code} <span className="font-normal text-rw-muted">{p.rider}</span></p>
+                      <DeliveryPhoto orderId={p.id} name={p.order_code} photo={p.photo} />
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
           </div>
         </>
       )}
