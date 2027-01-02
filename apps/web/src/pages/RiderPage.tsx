@@ -259,7 +259,7 @@ export default function RiderPage({ session, onSignOut, onUnauthorized }: { sess
         : count > 0 ? <StatusDot tone="blue">{syncing ? "Syncing" : "Online"}{queuedText(count)}</StatusDot>
         : !taking ? <StatusDot tone="amber">Not taking rounds</StatusDot>
         : !complete && <StatusDot tone="green">Online</StatusDot>}>
-      <Offers rounds={all?.filter((r) => r.offer) ?? []} onAnswered={refresh} onUnauthorized={onUnauthorized} />
+      <Offers rounds={all?.filter((r) => r.offer) ?? []} onAnswered={(accepted) => { if (accepted && complete) select(accepted); refresh(); }} onUnauthorized={onUnauthorized} />
       {children}
       <Availability session={session} online={taking} onChange={setTaking} onUnauthorized={onUnauthorized} />
     </Shell>

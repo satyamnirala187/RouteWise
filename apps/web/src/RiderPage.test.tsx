@@ -116,6 +116,25 @@ describe("Rider page", () => {
     expect(answers).toEqual([["/api/rider/rounds/new/offer", { accept: false }]]);
   });
 
+  it("opens an accepted round when the last one is finished, and stays with the customer when it is not", async () => {
+    for (const status of ["Completed", "Pending"]) {
+      const offered = { ...round("new", 0), orders: { pending: 0, postponed: 0, completed: 0 }, participating: true, offer: { place: "A", start: "office", vehicle: "bike", capacity: 12 } };
+      const rounds: object[] = [offered, round("a", status === "Pending" ? 1 : 0)];
+      serve(status, rounds as never);
+      const server = fetch;
+      vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+        if (!url.endsWith("/offer")) return server(url, init);
+        rounds[0] = { ...offered, offer: null };
+        return json(200, { offer: "accepted" });
+      });
+      await screen.findByTestId("delivery-view");
+      fireEvent.click(await screen.findByText("Accept"));
+      await waitFor(() => expect(screen.queryByTestId("offer")).toBeNull());
+      await waitFor(() => expect(screen.getByTestId("delivery-view").getAttribute("data-round")).toBe(status === "Completed" ? "new" : "a"));
+      cleanup();
+    }
+  });
+
   it("switches the rider Online and Offline, says when notifications are off, and never claims a switch the server did not make", async () => {
     serve("Completed");
     const server = fetch, asked: object[] = [];

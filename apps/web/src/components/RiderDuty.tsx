@@ -32,14 +32,14 @@ export function Availability({ session, online, onChange, onUnauthorized }: { se
 }
 
 /** Every round that waits for this rider's answer. */
-export function Offers({ rounds, onAnswered, onUnauthorized }: { rounds: DeliveryRoundSummary[]; onAnswered: () => void; onUnauthorized: () => void }) {
+export function Offers({ rounds, onAnswered, onUnauthorized }: { rounds: DeliveryRoundSummary[]; onAnswered: (accepted: string | null) => void; onUnauthorized: () => void }) {
   return <div aria-live="polite">{rounds.map((r) => <OfferCard key={r.round_id} round={r} onAnswered={onAnswered} onUnauthorized={onUnauthorized} />)}</div>;
 }
 
-function OfferCard({ round, onAnswered, onUnauthorized }: { round: DeliveryRoundSummary; onAnswered: () => void; onUnauthorized: () => void }) {
+function OfferCard({ round, onAnswered, onUnauthorized }: { round: DeliveryRoundSummary; onAnswered: (accepted: string | null) => void; onUnauthorized: () => void }) {
   const { note, busy, send } = useSend(onUnauthorized);
   const offer = round.offer!;
-  const answer = (accept: boolean) => send(`/api/rider/rounds/${round.round_id}/offer`, "POST", { accept }, () => { onAnswered(); return null; });
+  const answer = (accept: boolean) => send(`/api/rider/rounds/${round.round_id}/offer`, "POST", { accept }, () => { onAnswered(accept ? round.round_id : null); return null; });
   return (
     <section aria-label="New round" data-testid="offer" data-round={round.round_id} className="mt-5 rounded-[18px] border-2 border-rw-ink bg-rw-yellow p-4">
       <h2 className="text-[26px] font-extrabold leading-tight tracking-[-0.03em]">New round{offer.place && ` · Place ${offer.place}`}</h2>
