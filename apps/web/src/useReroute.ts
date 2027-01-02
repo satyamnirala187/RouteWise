@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, isDefiniteRefusal, type DeliveryView, type OriginKind } from "./api";
+import { api, ApiError, isDefiniteRefusal, SESSION_CHECK_TIMEOUT_MS, type DeliveryView, type OriginKind } from "./api";
 import { pollRun } from "./planning";
 import {
   ctxFromView, describeRefusal, describeRun, expectedOf, judgeSaved, judgeState, originBody, PositionError, readCurrentPosition,
@@ -200,7 +200,7 @@ export function useReroute({ roundId, view, reload, onUnauthorized, online, stat
     setPhase("submitting");
     try {
       const run = await api<RerouteRun>(`/api/rider/rounds/${roundId}/reroute`, {
-        method: "POST", json: originBody(kind, exp, { fix: fix ?? undefined, orderId }),
+        method: "POST", json: originBody(kind, exp, { fix: fix ?? undefined, orderId }), signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS),
       });
       fix = null;  // the position was used once; nothing keeps it
       if (epoch.current !== my) return;

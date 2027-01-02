@@ -66,6 +66,7 @@ cd apps/web && npm run typecheck && npx vitest run            # frontend type ch
 E2E_SHOTS_DIR=/tmp/rw-shots scripts/e2e.sh                     # Playwright, desktop + mobile, isolated routewise_e2e DB (Phase 1 + Phase 2 specs)
 scripts/e2e.sh -c playwright.fastapi.config.ts                 # the BUILT app served by FastAPI: geolocation regression + offline app shell (5A-1); builds to apps/web/.e2e-dist, never dist/
 ROUTEWISE_E2E_LIVE=1 E2E_SHOTS_DIR=/tmp/rw-shots scripts/e2e.sh e2e/phase2-live.spec.ts   # opt-in: browser planning on the real local tiles
+ROUTEWISE_E2E_LIVE=1 scripts/e2e.sh -c playwright.fastapi.config.ts e2e/fastapi-pilot.spec.ts   # opt-in: the synthetic pilot, 3 rounds on the real local tiles (about 8 minutes)
 python3 scripts/web_defect_check.py /tmp/rw-webmut            # optional: targeted 2C/3A/3B defect checks on a scratch copy of apps/web
 cd spikes/routing && .venv/bin/python -m pytest -q            # Phase 0 routing regression
 python3 services/api/tools/mutation_check.py <copy of services/api> services/api/.venv/bin/python   # optional

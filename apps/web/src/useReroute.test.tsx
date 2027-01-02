@@ -48,7 +48,7 @@ beforeEach(() => {
     return handler(url, init);
   });
 });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("starting a recalculation", () => {
   it("sends one request for a double tap, and shows success only after the effective view shows the revision", async () => {
@@ -93,6 +93,15 @@ describe("an unanswered request is an unknown outcome", () => {
     expect(reload).toHaveBeenCalled();
     expect(result.current.result).toMatchObject({ title: "Not recalculated" });
     expect(posts()).toHaveLength(1);
+  });
+
+  it("gives up on a request that hangs, so the rider's buttons come back", async () => {
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort(new DOMException("too long", "TimeoutError")));
+    handler = (_u, init) => (init.signal?.aborted ? Promise.reject(init.signal.reason) : new Promise(() => {}));
+    const { result } = setup({ reload: async () => view({}, null) });
+    await act(async () => { await result.current.start("configured_start"); });
+    expect(result.current.result).toMatchObject({ title: "Not recalculated" });
+    expect(result.current.busy).toBe(false);
   });
 
   it("follows a run the lost request did start", async () => {

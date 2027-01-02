@@ -11,6 +11,8 @@ tests/fixtures/public_locations_du_north.json, so the recorded real-road matrice
 Office, Warehouse and destinations are not seeded: the browser tests set them through the UI.
 
 Phase 3 (step 3A spec): one more synthetic rider who is never added to a round (empty state).
+
+Synthetic pilot (fastapi-pilot.spec.ts): three workbooks, and what each row must become on a rider's phone.
 """
 
 from __future__ import annotations
@@ -43,6 +45,8 @@ PHASE2_RIDERS = {  # username: (display name, default vehicle); synthetic
 PHASE3_RIDERS = {"p3_nia": ("Nia", "scooter")}  # synthetic; never added to a round
 PHASE2_POINTS = ["kirori_mal", "hansraj", "hindu_college", "st_stephens", "miranda_house", "ramjas", "srcc",
                  "daulat_ram"]
+PILOT_POINTS = [*PHASE2_POINTS, "kamla_nagar", "gtb_nagar", "civil_lines"]
+PILOT_ROUNDS = (12, 16, 20)  # approved pilot: 3 rounds of 10 to 20 orders
 
 
 def main() -> int:
@@ -96,7 +100,8 @@ def main() -> int:
     state = {"database_url": url, "passwords": creds, "seeded_orders": seeded, "workbook": str(workbook),
              "phase2": {"workbook": str(phase2_workbook), "orders": len(PHASE2_POINTS), "places": places,
                         "riders": {u: d for u, (d, _) in PHASE2_RIDERS.items()},
-                        "hold_file": str(STATE_DIR / "hold-solve")}}
+                        "hold_file": str(STATE_DIR / "hold-solve")},
+             "pilot": [_write_pilot_workbook(STATE_DIR / f"pilot-{n}.xlsx", n, size) for n, size in enumerate(PILOT_ROUNDS, start=1)]}
     state_file = STATE_DIR / "state.json"
     state_file.write_text(json.dumps(state))
     state_file.chmod(0o600)
@@ -135,6 +140,31 @@ def _write_phase2_workbook(path: Path) -> dict:
     wb.save(path)
     return {k: {"lat": pts[k]["lat"], "lng": pts[k]["lng"]}
             for k in ("office", "warehouse", "home_r1", "custom_r2", "gtb_nagar", "civil_lines")}
+
+
+def _write_pilot_workbook(path: Path, number: int, size: int) -> dict:
+    """One pilot round, in both Google Maps link forms. As in the rehearsal, row 3 has no product and the link in row 5 has no
+    pin. `rows` is the truth the spec compares the phones with; it never comes from the app."""
+    import openpyxl
+
+    fixture = json.loads((REPO_ROOT / "tests" / "fixtures" / "public_locations_du_north.json").read_text())
+    pts = {p["id"]: p for p in fixture["locations"]}
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Name", "Product", "Contact", "Location", "Delivery Instructions"])
+    rows = []
+    for i in range(size):
+        place = PILOT_POINTS[(i + number) % len(PILOT_POINTS)]
+        lat, lng = pts[place]["lat"], pts[place]["lng"]
+        link = (f"https://www.google.com/maps?q={lat},{lng}" if i % 2
+                else f"https://www.google.com/maps/place/X/@28.6800,77.2000,17z/data=!3d{lat}!4d{lng}")  # the view centre is a decoy
+        row = {"row": i + 2, "place": place, "name": f"Pilot {number} Customer {i + 1:02d}", "product": f"Synthetic parcel {number}-{i + 1}",
+               "contact": f"0000{number}{i + 1:05d}", "link": link, "lat": lat, "lng": lng}
+        rows.append(row)
+        ws.append([row["name"], None if row["row"] == 3 else row["product"], row["contact"],
+                   "https://www.google.com/maps/@28.68,77.20,17z" if row["row"] == 5 else link, None])
+    wb.save(path)
+    return {"workbook": str(path), "rows": rows}
 
 
 if __name__ == "__main__":

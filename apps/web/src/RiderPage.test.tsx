@@ -5,7 +5,7 @@ import type { SessionInfo } from "./api";
 import { update } from "./offline/queue";
 import RiderPage from "./pages/RiderPage";
 
-afterEach(async () => { cleanup(); vi.unstubAllGlobals(); await update(() => []); });
+afterEach(async () => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); await update(() => []); });
 
 const json = (status: number, body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 const item = (status: string, version: number) => ({ id: "o1", order_code: "RW-1", customer_name: "Customer 1", product: "Parcel", contact: "0000003 0001",
@@ -131,6 +131,27 @@ describe("Rider page", () => {
     rounds.unshift(round("b", 1), round("c", 1));
     document.dispatchEvent(new Event("visibilitychange"));
     expect(await screen.findByRole("combobox", { name: "Round" })).toBeTruthy();
+  });
+
+  it.each(["/api/rider/delivery-rounds", "/api/rider/rounds/a/deliveries"])("a refresh of %s that never gets an answer does not stop the later ones", async (hanging) => {
+    const limits: AbortController[] = [];
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => { const c = new AbortController(); limits.push(c); return c.signal; });
+    const back = () => document.dispatchEvent(new Event("visibilitychange"));
+    const rounds = [round("a", 0)];
+    serve("Completed", rounds);
+    await screen.findByText("Route complete");
+    const answering = fetch, hung = vi.fn();
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => (url !== hanging ? answering(url, init)
+      : new Promise((_, no) => { hung(); init?.signal?.addEventListener("abort", () => no(init.signal!.reason)); })));
+    back();
+    await waitFor(() => expect(hung).toHaveBeenCalled());
+    limits.forEach((c) => c.abort(new DOMException("too long", "TimeoutError")));
+    expect(await screen.findByText(/^Offline · route from/)).toBeTruthy();   // not "Online" while nothing arrives
+    vi.stubGlobal("fetch", answering);
+    rounds.unshift(round("b", 1), round("c", 1));
+    back();
+    expect(await screen.findByRole("combobox", { name: "Round" })).toBeTruthy();
+    expect(screen.queryByText(/^Offline/)).toBeNull();
   });
 
   it("changes nothing by itself while a question is open or the screen is touched, and catches up afterwards", async () => {
