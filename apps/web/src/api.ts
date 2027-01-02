@@ -68,7 +68,10 @@ export async function api<T>(path: string, opts: { method?: string; json?: unkno
     body = opts.form;
   }
   if (MUTATING.has(method) && csrfToken) headers["X-CSRF-Token"] = csrfToken;
-  const res = await fetch(path, { method, headers, body, credentials: "same-origin", cache: "no-store", signal: opts.signal });
+  // A read that gets no answer (a phone between two cells) must end, or whoever waits for it never asks again.
+  const limit = method === "GET" ? AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS) : undefined;
+  const signal = limit && opts.signal ? AbortSignal.any([limit, opts.signal]) : limit ?? opts.signal;
+  const res = await fetch(path, { method, headers, body, credentials: "same-origin", cache: "no-store", signal });
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
   if (!res.ok) {

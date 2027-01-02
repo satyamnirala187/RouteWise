@@ -5,6 +5,7 @@
 # E2E_2C_SHOTS_DIR (default docs/phase2/screenshots/2c/). Planning uses recorded real-road DU
 # matrices unless ROUTEWISE_E2E_LIVE=1 (real local Valhalla tiles; see e2e/phase2-live.spec.ts).
 set -euo pipefail
+caffeinate -i -w $$ &   # until this script ends: a Mac that falls asleep freezes the pages, and a wait then fails as if the app had
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 rm -f "$ROOT/.local/e2e/hold-solve"
 "$ROOT/scripts/dev-db.sh" start >/dev/null

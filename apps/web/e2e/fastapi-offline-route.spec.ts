@@ -152,8 +152,8 @@ test("the saved route is gone 18 hours after it was saved", async ({ browser }) 
   await run(browser, async (server, ctx) => {
     const page = await ctx.newPage();
     await riderOn(page, server, rid);
+    await server.stop();   // first: while it answers, a second save can still move the time
     const { saved_at } = (await stored(page))!;
-    await server.stop();
     const at = async (ms: number) => { await page.clock.setFixedTime(saved_at + ms); await page.reload(); };
     await at(18 * 3_600_000 - 60_000);
     await expect(page.locator("header").getByText(/^Offline · saved route from /)).toBeVisible();
